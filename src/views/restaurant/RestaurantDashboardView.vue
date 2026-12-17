@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import QuickBiteLogo from '../../components/common/QuickBiteLogo.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useRestaurantSession } from '../../stores/restaurantSession'
 import Icon from '../../components/restaurant/DashboardIcon.vue'
 import spread from '../../assets/restaurant-dashboard/food-spread.webp'
@@ -11,9 +11,12 @@ import pizza from '../../assets/restaurant-dashboard/dish-2.webp'
 import biryani from '../../assets/restaurant-dashboard/dish-3.webp'
 import pasta from '../../assets/restaurant-dashboard/dish-4.webp'
 import salad from '../../assets/restaurant-dashboard/dish-5.webp'
+import RestaurantSettings from '../../components/restaurant/RestaurantSettings.vue'
+import { playOrderChime } from '../../utils/orderChime'
 
 const session = useRestaurantSession()
 const router = useRouter()
+const route = useRoute()
 type Status = 'New' | 'Preparing' | 'Ready' | 'With rider' | 'Completed' | 'Declined'
 type Order = { id: number; dish: string; photo: string; amount: number; quantity: number; received: number; status: Status; prep?: number; note?: string }
 const dishList = [{ dish:'Classic Chicken Burger',photo:burger },{dish:'Penne Arrabbiata',photo:pasta},{dish:'Chicken Biryani',photo:biryani},{dish:'Chilli Garlic Noodles',photo:noodles},{dish:'Caesar Salad',photo:salad},{dish:'Margherita Pizza',photo:pizza}]
@@ -27,8 +30,51 @@ const activeOrders: Order[] = [
 ]
 const completedOrders: Order[] = Array.from({length:32},(_,i)=>({id:1040-i,...dishList[i%dishList.length]!,amount:i===31?298:262,quantity:1,received:started-(35+i*12)*60000,status:'Completed'}))
 const orders = ref<Order[]>([...activeOrders,...completedOrders])
+watch(
+  () => orders.value.map((order) => order.id),
+
+  (currentIds, previousIds) => {
+    if (
+      !session.orderSoundEnabled ||
+      !session.acceptingOrders
+    ) {
+      return
+    }
+
+    const hasNewOrder = orders.value.some(
+      (order) =>
+        currentIds.includes(order.id) &&
+        !previousIds.includes(order.id) &&
+        order.status === 'New',
+    )
+
+    if (hasNewOrder) {
+      void playOrderChime()
+    }
+  },
+)
 const nav = [{name:'Overview',icon:'grid'},{name:'Orders',icon:'bag'},{name:'Menu Management',icon:'menu'},{name:'Sales & Analytics',icon:'chart'},{name:'Reviews',icon:'star'},{name:'Settings',icon:'settings'}]
-const page = ref('Overview')
+const page = computed({
+  get() {
+    const selected = route.query.page
+
+    return typeof selected === 'string' &&
+      nav.some((item) => item.name === selected)
+      ? selected
+      : 'Overview'
+  },
+
+  set(value: string) {
+    if (!nav.some((item) => item.name === value)) {
+      return
+    }
+
+    void router.replace({
+      name: 'restaurant-dashboard',
+      query: value === 'Overview' ? {} : { page: value },
+    })
+  },
+})
 const collapsed = ref(false)
 const accountOpen = ref(false)
 const panel = ref<'order' | 'notifications' | null>(null)
@@ -219,6 +265,8 @@ onUnmounted(()=>{window.clearInterval(timer);window.clearTimeout(toastTimer);win
           </div>
         </section>
       </div>
+      <RestaurantSettings v-else-if="page === 'Settings'" />
+
       <section v-else class="card planned"><Icon :name="nav.find(n=>n.name===page)?.icon||'grid'" :size="36"/><h2>{{ page }}</h2><p>This screen will be developed separately. The Overview is ready to explore.</p><button class="primary" @click="selectPage('Overview')">Back to Overview</button></section>
       <footer>Sample data · Restaurant demo</footer>
     </main>

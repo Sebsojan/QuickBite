@@ -291,9 +291,15 @@ export const useRestaurantSession = defineStore(
         (item) => item.email === email.trim().toLowerCase(),
       )
 
-      if (!account || password !== restaurantDemoPassword) {
-        return 'invalid'
-      }
+      if (
+  !account ||
+  password !== (
+    passwordsByEmail.value[account.email] ??
+    restaurantDemoPassword
+  )
+) {
+  return 'invalid'
+}
 
       if (!account.approved) {
         return 'pending'
@@ -373,6 +379,56 @@ function setAcceptingOrders(value: boolean) {
 
   return true
 }
+
+const passwordsByEmail = ref<Record<string, string>>({})
+const soundByEmail = ref<Record<string, boolean>>({})
+
+const orderSoundEnabled = computed(() => {
+  const email = restaurant.value?.email
+
+  return email
+    ? soundByEmail.value[email] ?? false
+    : false
+})
+
+function setOrderSoundEnabled(enabled: boolean) {
+  const account = restaurant.value
+
+  if (!account?.approved) return false
+
+  soundByEmail.value[account.email] = enabled
+
+  return true
+}
+
+function changePassword(
+  currentPassword: string,
+  newPassword: string,
+) {
+  const account = restaurant.value
+
+  if (!account?.approved) return 'unavailable'
+
+  const savedPassword =
+    passwordsByEmail.value[account.email] ??
+    restaurantDemoPassword
+
+  if (currentPassword !== savedPassword) {
+    return 'incorrect-current'
+  }
+
+  if (newPassword.length < 8) {
+    return 'invalid-new'
+  }
+
+  if (newPassword === currentPassword) {
+    return 'same-password'
+  }
+
+  passwordsByEmail.value[account.email] = newPassword
+
+  return 'success'
+}
     function signOut() {
       currentEmail.value = ''
     }
@@ -385,6 +441,9 @@ function setAcceptingOrders(value: boolean) {
   signOut,
   acceptingOrders,
   setAcceptingOrders,
+  orderSoundEnabled,
+setOrderSoundEnabled,
+changePassword,
 }
   },
 )
