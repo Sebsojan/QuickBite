@@ -352,17 +352,39 @@ export const useRestaurantSession = defineStore(
 
       return true
     }
+const availabilityByEmail = ref<Record<string, boolean>>({})
 
+const acceptingOrders = computed(() => {
+  const email = restaurant.value?.email
+
+  if (!email) return false
+
+  return availabilityByEmail.value[email] ?? false
+})
+
+function setAcceptingOrders(value: boolean) {
+  const account = restaurant.value
+
+  if (!account?.approved || !account.profile) {
+    return false
+  }
+
+  availabilityByEmail.value[account.email] = value
+
+  return true
+}
     function signOut() {
       currentEmail.value = ''
     }
 
     return {
-      restaurant,
-      register,
-      signIn,
-      saveProfile,
-      signOut,
-    }
+  restaurant,
+  register,
+  signIn,
+  saveProfile,
+  signOut,
+  acceptingOrders,
+  setAcceptingOrders,
+}
   },
 )

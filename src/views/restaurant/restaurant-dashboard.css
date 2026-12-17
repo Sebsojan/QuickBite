@@ -87,3 +87,47 @@
   .order-item-row{margin:11px 0}
   .order-actions{padding-top:12px}
 }
+/* Official QuickBite branding */
+
+.brand .dashboard-logo-full {
+  display: inline-block;
+  width: 170px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
+}
+
+.brand .dashboard-logo-compact {
+  display: none;
+}
+
+.collapsed .brand .dashboard-logo-full {
+  display: none;
+}
+
+.collapsed .brand .dashboard-logo-compact {
+  display: inline-block;
+}
+
+/* QuickBite navigation colours */
+
+.active-marker {
+  background: #cf0031;
+}
+
+.nav-item.active {
+  background: #34151d;
+  color: #f27d99;
+}
+
+/* Compact branding on mobile */
+
+@media (max-width: 640px) {
+  .brand .dashboard-logo-full {
+    display: none;
+  }
+
+  .brand .dashboard-logo-compact {
+    display: inline-block;
+  }
+}

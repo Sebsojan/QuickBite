@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuickBiteLogo from '../../components/common/QuickBiteLogo.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRestaurantSession } from '../../stores/restaurantSession'
@@ -30,7 +31,7 @@ const nav = [{name:'Overview',icon:'grid'},{name:'Orders',icon:'bag'},{name:'Men
 const page = ref('Overview')
 const collapsed = ref(false)
 const accountOpen = ref(false)
-const panel = ref<'hours'|'order'|'notifications'|null>(null)
+const panel = ref<'order' | 'notifications' | null>(null)
 const selectedId = ref<number|null>(null)
 const selectedOrder = computed(()=>orders.value.find(o=>o.id===selectedId.value))
 const filters = ['All','New','Preparing','Ready','Completed'] as const
@@ -51,25 +52,14 @@ const line = computed(()=>points.value.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(
 const selectedPoint = ref<number|null>(null)
 const now = ref(Date.now())
 let timer: number | undefined
-const profile = computed(()=>session.restaurant?.profile)
-const openTime = ref(profile.value?.opensAt || '11:00')
-const closeTime = ref(profile.value?.closesAt || '23:00')
-const editOpen = ref(openTime.value)
-const editClose = ref(closeTime.value)
-const override = ref<boolean|null>(null)
-const scheduleOpen = computed(()=>{
-  const date = new Date(now.value), time = String(date.getHours()).padStart(2,'0')+':'+String(date.getMinutes()).padStart(2,'0')
-  if(openTime.value===closeTime.value)return false
-  return openTime.value<closeTime.value?time>=openTime.value&&time<closeTime.value:time>=openTime.value||time<closeTime.value
-})
-watch(scheduleOpen,()=>{override.value=null})
-const isOpen = computed(()=>override.value??scheduleOpen.value)
+const profile = computed(() => session.restaurant?.profile)
+
+const isOpen = computed(() => session.acceptingOrders)
 const owner = computed(()=>session.restaurant?.owner || 'Restaurant owner')
 const initials = computed(()=>owner.value.split(/\s+/).filter(Boolean).slice(0,2).map(v=>v[0]?.toUpperCase()).join(''))
 const today = computed(()=>new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short'}).format(now.value))
 const currency = (v:number) => '₹'+v.toLocaleString('en-IN')
 const timeLabel = (v:number) => new Intl.DateTimeFormat('en-IN',{hour:'numeric',minute:'2-digit'}).format(v).toUpperCase()
-function hoursLabel(v:string) {const [h,m]=v.split(':').map(Number);return (h!%12||12)+(m?':'+String(m).padStart(2,'0'):'')+' '+(h!<12?'AM':'PM')}
 const toast = ref('')
 let toastTimer: number|undefined
 function notify(s:string){toast.value=s;window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>toast.value='',3200)}
@@ -90,11 +80,20 @@ function advance(){const o=selectedOrder.value;if(!o)return;
 function reject(){if(!selectedOrder.value)return;selectedOrder.value.status='Declined';notify('Order declined · '+reason.value);panel.value=null}
 function remaining(o:Order){return Math.max(0,180-Math.floor((now.value-o.received)/1000))}
 function countdown(o:Order){const s=remaining(o);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
-const hoursError = ref('')
-function editHours(){editOpen.value=openTime.value;editClose.value=closeTime.value;hoursError.value='';panel.value='hours'}
-function saveHours(){if(editOpen.value===editClose.value){hoursError.value='Choose different opening and closing times.';return}openTime.value=editOpen.value;closeTime.value=editClose.value;override.value=null;if(profile.value)session.saveProfile({...profile.value,opensAt:openTime.value,closesAt:closeTime.value});panel.value=null;notify('Operating hours saved')}
-function toggleOpen(){override.value=!isOpen.value;notify(override.value?'Restaurant is open':'Restaurant closed to new orders. Existing orders remain active.')}
-async function signOut(){session.signOut();await router.replace({name:'restaurant-login'})}
+function toggleOpen() {
+  const nextStatus = !isOpen.value
+
+  if (!session.setAcceptingOrders(nextStatus)) {
+    notify('Unable to update restaurant availability.')
+    return
+  }
+
+  notify(
+    nextStatus
+      ? 'Restaurant is accepting new orders.'
+      : 'Restaurant closed to new orders. Existing orders remain active.',
+  )
+}async function signOut(){session.signOut();await router.replace({name:'restaurant-login'})}
 let lastFocus: HTMLElement | null = null
 watch(panel, async (value, previous) => {
   if(value && !previous) lastFocus = document.activeElement as HTMLElement
@@ -119,9 +118,32 @@ onUnmounted(()=>{window.clearInterval(timer);window.clearTimeout(toastTimer);win
   <div class="qb-dash" :class="{collapsed}" @click.self="accountOpen=false">
     <aside class="qb-sidebar">
       <div class="brand">
-        <div class="brand-mark"><Icon name="chef" :size="27"/></div><div class="brand-copy"><strong>QuickBite</strong><small>Restaurant portal</small></div>
-        <button class="icon-button collapse-button" :aria-label="collapsed?'Expand sidebar':'Collapse sidebar'" :aria-expanded="!collapsed" @click="collapsed=!collapsed;accountOpen=false"><Icon :name="collapsed?'expand':'collapse'" :size="17"/></button>
-      </div>
+  <QuickBiteLogo
+    theme="dark"
+    class="dashboard-logo-full"
+  />
+
+  <QuickBiteLogo
+    theme="dark"
+    :compact="true"
+    class="dashboard-logo-compact"
+  />
+
+  <button
+    type="button"
+    class="icon-button collapse-button"
+    :aria-label="
+      collapsed ? 'Expand sidebar' : 'Collapse sidebar'
+    "
+    :aria-expanded="!collapsed"
+    @click="collapsed = !collapsed; accountOpen = false"
+  >
+    <Icon
+      :name="collapsed ? 'expand' : 'collapse'"
+      :size="17"
+    />
+  </button>
+</div>
       <nav class="navigation" aria-label="Restaurant navigation">
         <span class="active-marker" :style="{transform:'translateY('+Math.max(0,nav.findIndex(n=>n.name===page))*48+'px)'}"></span>
         <button v-for="n in nav" :key="n.name" class="nav-item" :class="{active:page===n.name}" :aria-current="page===n.name?'page':undefined" :aria-label="n.name" @click="selectPage(n.name)">
@@ -145,7 +167,6 @@ onUnmounted(()=>{window.clearInterval(timer);window.clearTimeout(toastTimer);win
         <div class="restaurant"><img :src="biryani" alt=""/><div><strong>{{ session.restaurant?.name || 'Clover Kitchen' }}</strong><small>{{ profile?.cuisine || 'Restaurant' }}</small></div></div>
         <div class="header-actions">
           <span class="date">Today, {{ today }}</span>
-          <button class="hours-button" @click="editHours" aria-label="Edit operating hours"><Icon name="clock" :size="17"/>{{ hoursLabel(openTime) }}–{{ hoursLabel(closeTime) }}</button>
           <button class="open-switch" role="switch" :aria-checked="isOpen" aria-label="Accept new orders" @click="toggleOpen"><span class="track" :class="{on:isOpen}"></span>{{ isOpen?'Open':'Closed' }}</button>
           <button class="icon-button bell-button" aria-label="Order notifications" @click="panel='notifications'"><Icon name="bell" :size="22"/><i v-if="count('New')"></i></button>
         </div>
@@ -202,10 +223,21 @@ onUnmounted(()=>{window.clearInterval(timer);window.clearTimeout(toastTimer);win
       <footer>Sample data · Restaurant demo</footer>
     </main>
     <Transition name="fade"><div v-if="panel" class="overlay" :class="{'order-overlay':panel==='order'}" @click.self="panel=null">
-      <section class="drawer" :class="{'order-dialog':panel==='order'}" role="dialog" aria-modal="true" :aria-label="panel==='hours'?'Operating hours':panel==='notifications'?'Order notifications':'Order details'">
-        <div class="section-head"><h2>{{ panel==='hours'?'Operating hours':panel==='notifications'?'Notifications':'Order #QB'+selectedOrder?.id }}</h2><button class="icon-button" aria-label="Close dialog" @click="panel=null"><Icon name="close"/></button></div>
-        <form v-if="panel==='hours'" @submit.prevent="saveHours"><p class="subtle">The restaurant follows these daily hours. You can temporarily override availability with the Open switch.</p><label>Opening time<input v-model="editOpen" type="time" required/></label><label>Closing time<input v-model="editClose" type="time" required/></label><p v-if="hoursError" role="alert">{{ hoursError }}</p><button class="primary" type="submit">Save hours</button></form>
-        <div v-else-if="panel==='notifications'" class="drawer-content"><p v-if="!count('New')" class="subtle">You're all caught up.</p><button v-for="o in orders.filter(o=>o.status==='New')" :key="o.id" class="notification" @click="detail(o)"><span>New order #QB{{ o.id }}<small>{{ o.dish }}</small></span><Icon name="right"/></button></div>
+      <section class="drawer" :class="{'order-dialog':panel==='order'}" role="dialog" aria-modal="true" :aria-label="
+  panel === 'notifications'
+    ? 'Order notifications'
+    : 'Order details'
+">
+        <div class="section-head"><h2>
+  {{
+    panel === 'notifications'
+      ? 'Notifications'
+      : 'Order #QB' + selectedOrder?.id
+  }}
+</h2>
+<button class="icon-button" aria-label="Close dialog" @click="panel=null"><Icon name="close"/></button></div>
+        <div v-if="panel==='notifications'" class="drawer-content">
+          <p v-if="!count('New')" class="subtle">You're all caught up.</p><button v-for="o in orders.filter(o=>o.status==='New')" :key="o.id" class="notification" @click="detail(o)"><span>New order #QB{{ o.id }}<small>{{ o.dish }}</small></span><Icon name="right"/></button></div>
         <div v-else-if="selectedOrder" class="drawer-content order-content">
           <div class="order-meta">
             <span class="badge" :class="selectedOrder.status.toLowerCase().replace(' ','-')">{{ selectedOrder.status }}</span>

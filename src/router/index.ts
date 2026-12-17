@@ -1,5 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { useRestaurantSession } from '../stores/restaurantSession'
+import {
+  useRestaurantSession,
+  validateProfile,
+} from '../stores/restaurantSession'
 import HomeView from '../views/HomeView.vue'
 
 const restaurantAuthView = () => import('../views/restaurant/RestaurantAuthView.vue')
@@ -31,18 +34,33 @@ const router = createRouter({
       name: 'restaurant-profile',
       component: () => import('../views/restaurant/RestaurantProfileView.vue'),
       beforeEnter: () => {
-        if (!useRestaurantSession().restaurant) return { name: 'restaurant-login' }
-      },
+  const { restaurant } = useRestaurantSession()
+
+  if (!restaurant?.approved) {
+    return { name: 'restaurant-login' }
+  }
+},
     },
     {
       path: '/restaurant/dashboard',
       name: 'restaurant-dashboard',
       component: () => import('../views/restaurant/RestaurantDashboardView.vue'),
       beforeEnter: () => {
-        const { restaurant } = useRestaurantSession()
-        if (!restaurant) return { name: 'restaurant-login' }
-        if (!restaurant.profile) return { name: 'restaurant-profile' }
-      },
+  const { restaurant } = useRestaurantSession()
+
+  if (!restaurant?.approved) {
+    return { name: 'restaurant-login' }
+  }
+
+  if (
+    !restaurant.profile ||
+    !Object.values(
+      validateProfile(restaurant, restaurant.profile),
+    ).every(Boolean)
+  ) {
+    return { name: 'restaurant-profile' }
+  }
+},
     },
   ],
 })
