@@ -1,12 +1,48 @@
-import { defineStore } from 'pinia'
+﻿import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-type RestaurantProfile = {
-  phone: string
-  address: string
+export const workingDaysOptions = [
+  'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
+]
+
+export const cuisineOptions = [
+  'Kerala',
+  'South Indian',
+  'North Indian',
+  'Chinese',
+  'Arabian',
+  'Italian',
+  'Continental',
+  'Thai',
+  'Japanese',
+  'Korean',
+  'Mexican',
+  'Mediterranean',
+  'Seafood',
+  'Fast Food',
+  'Bakery',
+  'Beverages',
+  'Desserts',
+  'Fusion',
+]
+
+export type RestaurantProfile = {
+  description: string
+  restaurantType: 'Restaurant' | 'Cloud kitchen' | ''
   cuisine: string
+  cuisines: string[]
+  foodClassification: 'Vegetarian' | 'Mixed' | ''
+  phone: string
+  alternatePhone: string
+  address: string
+  landmark: string
+  city: string
+  state: string
+  pinCode: string
+  workingDays: string[]
   opensAt: string
   closesAt: string
+
 }
 
 type RestaurantAccount = {
@@ -17,61 +53,316 @@ type RestaurantAccount = {
   profile: RestaurantProfile | null
 }
 
-export const restaurantDemoPassword = 'quickbite123'
-export const restaurantDemoAccounts = [
-  { email: 'pending@example.com', label: 'Approval pending' },
-  { email: 'setup@example.com', label: 'Profile incomplete' },
-  { email: 'ready@example.com', label: 'Profile complete' },
+type RestaurantIdentity = {
+  name: string
+  owner: string
+  email: string
+}
+
+export function createEmptyProfile(): RestaurantProfile {
+  return {
+    description: '',
+    restaurantType: '',
+    cuisine: '',
+    cuisines: [],
+    foodClassification: '',
+    phone: '',
+    alternatePhone: '',
+    address: '',
+    landmark: '',
+    city: '',
+    state: '',
+    pinCode: '',
+    workingDays: [],
+    opensAt: '',
+    closesAt: '',
+
+  }
+}
+
+export function validPhone(value: string) {
+  const normalized = value
+    .replace(/[\s-]/g, '')
+    .replace(/^\+91/, '')
+
+  return (
+    /^[1-9]\d{9}$/.test(normalized) &&
+    !/^(\d)\1{9}$/.test(normalized)
+  )
+}
+
+export function validPinCode(value: string) {
+  return /^[1-9]\d{5}$/.test(value.trim())
+}
+
+export function validCity(value: string) {
+  return /\p{L}/u.test(value.trim())
+}
+
+export const stateOptions = [
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+  'Andaman and Nicobar Islands',
+  'Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi',
+  'Jammu and Kashmir',
+  'Ladakh',
+  'Lakshadweep',
+  'Puducherry',
 ]
 
-export const useRestaurantSession = defineStore('restaurantSession', () => {
-  const accounts = ref<RestaurantAccount[]>([
-    {
-      name: 'Basil Kitchen', owner: 'Demo owner', email: 'pending@example.com',
-      approved: false, profile: null,
-    },
-    {
-      name: 'Market Kitchen', owner: 'Demo owner', email: 'setup@example.com',
-      approved: true, profile: null,
-    },
-    {
-      name: 'Clover Kitchen', owner: 'Demo owner', email: 'ready@example.com',
-      approved: true,
-      profile: {
-        phone: '5550100', address: '12 Market Street', cuisine: 'Italian',
-        opensAt: '10:00', closesAt: '22:00',
+export function validState(value: string) {
+  return stateOptions.includes(value.trim())
+}
+
+function validTime(value: string) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+}
+
+export function validateProfile(
+  identity: RestaurantIdentity,
+  profile: RestaurantProfile,
+) {
+  const cuisines = profile.cuisines.map(
+    (item) => item.trim().toLowerCase(),
+  )
+
+  return {
+    business: Boolean(
+      identity.name.trim() &&
+      identity.owner.trim() &&
+      profile.restaurantType &&
+      profile.foodClassification &&
+      cuisines.length >= 1 &&
+      cuisines.length <= 5 &&
+      cuisines.every(Boolean) &&
+      new Set(cuisines).size === cuisines.length
+    ),
+
+    contact: Boolean(
+  identity.email.trim() &&
+  validPhone(profile.phone) &&
+  (!profile.alternatePhone.trim() ||
+    validPhone(profile.alternatePhone)) &&
+  profile.address.trim() &&
+  validCity(profile.city) &&
+  validState(profile.state) &&
+  validPinCode(profile.pinCode)
+),
+
+    operations: Boolean(
+      profile.workingDays.length > 0 &&
+      profile.workingDays.every(
+        (day) => workingDaysOptions.includes(day),
+      ) &&
+      validTime(profile.opensAt) &&
+      validTime(profile.closesAt) &&
+      profile.opensAt !== profile.closesAt
+    ),
+  }
+}
+
+export const restaurantDemoPassword = 'quickbite123'
+
+export const restaurantDemoAccounts = [
+  {
+    email: 'pending@example.com',
+    label: 'Approval pending',
+  },
+  {
+    email: 'setup@example.com',
+    label: 'Profile incomplete',
+  },
+  {
+    email: 'ready@example.com',
+    label: 'Profile complete',
+  },
+]
+
+export const useRestaurantSession = defineStore(
+  'restaurantSession',
+  () => {
+    const accounts = ref<RestaurantAccount[]>([
+      {
+        name: 'Basil Kitchen',
+        owner: 'Demo owner',
+        email: 'pending@example.com',
+        approved: false,
+        profile: null,
       },
-    },
-  ])
-  const currentEmail = ref('')
-  const restaurant = computed(() => accounts.value.find(({ email }) => email === currentEmail.value))
+      {
+        name: 'Market Kitchen',
+        owner: 'Demo owner',
+        email: 'setup@example.com',
+        approved: true,
+        profile: null,
+      },
+      {
+        name: 'Clover Kitchen',
+        owner: 'Demo owner',
+        email: 'ready@example.com',
+        approved: true,
+        profile: {
+          description: 'Freshly prepared Indian and Italian dishes.',
+          restaurantType: 'Restaurant',
+          cuisine: 'Italian, Indian',
+          cuisines: ['Italian', 'Indian'],
+          foodClassification: 'Mixed',
 
-  function register(name: string, owner: string, email: string) {
-    const normalizedEmail = email.toLowerCase()
-    if (accounts.value.some((account) => account.email === normalizedEmail)) return false
+          // Placeholder contact number for Sprint 1 demo only.
+          phone: '2000000001',
+          alternatePhone: '',
+          address: '12 Market Street',
+          landmark: '',
+          city: 'Kochi',
+          state: 'Kerala',
+          pinCode: '682001',
+          workingDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+          opensAt: '10:00',
+          closesAt: '22:00',
 
-    accounts.value.push({
-      name, owner, email: normalizedEmail, approved: false, profile: null,
-    })
-    return true
-  }
+        },
+      },
+    ])
 
-  function signIn(email: string, password: string) {
-    const account = accounts.value.find((item) => item.email === email.toLowerCase())
-    if (!account || password !== restaurantDemoPassword) return 'invalid'
-    if (!account.approved) return 'pending'
+    const currentEmail = ref('')
 
-    currentEmail.value = account.email
-    return account.profile ? 'dashboard' : 'profile'
-  }
+    const restaurant = computed(() =>
+      accounts.value.find(
+        ({ email }) => email === currentEmail.value,
+      ),
+    )
 
-  function saveProfile(profile: RestaurantProfile) {
-    if (restaurant.value) restaurant.value.profile = { ...profile }
-  }
+    function register(
+      name: string,
+      owner: string,
+      email: string,
+    ) {
+      const normalizedEmail = email.trim().toLowerCase()
 
-  function signOut() {
-    currentEmail.value = ''
-  }
+      if (
+        accounts.value.some(
+          (account) => account.email === normalizedEmail,
+        )
+      ) {
+        return false
+      }
 
-  return { restaurant, register, signIn, saveProfile, signOut }
-})
+      accounts.value.push({
+        name: name.trim(),
+        owner: owner.trim(),
+        email: normalizedEmail,
+        approved: false,
+        profile: null,
+      })
+
+      return true
+    }
+
+    function signIn(email: string, password: string) {
+      const account = accounts.value.find(
+        (item) => item.email === email.trim().toLowerCase(),
+      )
+
+      if (!account || password !== restaurantDemoPassword) {
+        return 'invalid'
+      }
+
+      if (!account.approved) {
+        return 'pending'
+      }
+
+      currentEmail.value = account.email
+
+      if (
+        account.profile &&
+        Object.values(
+          validateProfile(account, account.profile),
+        ).every(Boolean)
+      ) {
+        return 'dashboard'
+      }
+
+      return 'profile'
+    }
+
+    function saveProfile(
+      profile: RestaurantProfile,
+      identity?: Pick<RestaurantIdentity, 'name' | 'owner'>,
+    ) {
+      const account = restaurant.value
+
+      if (!account || !account.approved) {
+        return false
+      }
+
+      const nextIdentity = {
+        name: identity?.name ?? account.name,
+        owner: identity?.owner ?? account.owner,
+        email: account.email,
+      }
+
+      const validation = validateProfile(
+        nextIdentity,
+        profile,
+      )
+
+      if (!Object.values(validation).every(Boolean)) {
+        return false
+      }
+
+      account.name = nextIdentity.name.trim()
+      account.owner = nextIdentity.owner.trim()
+
+      account.profile = {
+        ...profile,
+        cuisines: profile.cuisines.map((item) => item.trim()),
+        cuisine: profile.cuisines
+          .map((item) => item.trim())
+          .join(', '),
+        workingDays: [...profile.workingDays],
+      }
+
+      return true
+    }
+
+    function signOut() {
+      currentEmail.value = ''
+    }
+
+    return {
+      restaurant,
+      register,
+      signIn,
+      saveProfile,
+      signOut,
+    }
+  },
+)
