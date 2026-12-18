@@ -6,6 +6,8 @@ import Icon from '../../components/admin/AdminIcon.vue'
 import TrendChart from '../../components/admin/TrendChart.vue'
 import { applications, orders, days, nav, money, type Page } from './adminDemo'
 import Directory from './RestaurantDirectory.vue'
+import RiderDirectory from './RiderDirectory.vue'
+import { riders, riderStatus, riderOnline } from './riders'
 import { restaurants, status } from './restaurants'
 const focusId = ref('')
 const session = useAdminSession(),
@@ -24,7 +26,7 @@ const decisions = ref<Record<string, string>>(
 const notes = ref<Record<string, string>>(
   JSON.parse(localStorage.getItem(key + '.notes') ?? '{}'),
 )
-function updateRestaurant(id: string, state: string, reason: string) {
+function updateReview(id: string, state: string, reason: string) {
   decisions.value[id] = state
   notes.value[id] = reason
   localStorage.setItem(key, JSON.stringify(decisions.value))
@@ -56,24 +58,17 @@ const cards = computed(() => [
       restaurants.filter((r) => status(r, decisions.value) === 'Active').length,
     ),
   ],
-  ['Bike', 'Active riders', '72'],
+  ['Bike', 'Active riders', String(riders.filter((r) => riderStatus(r, decisions.value) === 'Active').length)],
 ])
-const selected = ref<(typeof applications)[number]>()
-const modal = ref<HTMLDialogElement>()
+const riderCards = computed(() => [
+  ['Bike', 'Total riders', String(riders.length)],
+  ['Package', 'Pending', String(riders.filter((r) => riderStatus(r, decisions.value) === 'Pending').length)],
+  ['Bike', 'Active', String(riders.filter((r) => riderStatus(r, decisions.value) === 'Active').length)],
+  ['ChartColumn', 'Online', String(riders.filter((r) => riderOnline(r, decisions.value)).length)],
+])
 function review(a: (typeof applications)[number]) {
-  if (a.kind === 'Restaurants') {
-    go('Restaurants')
-    focusId.value = a.id
-    return
-  }
-  selected.value = a
-  modal.value?.showModal()
-}
-function decide(state: string) {
-  if (!selected.value) return
-  decisions.value[selected.value.id] = state
-  localStorage.setItem(key, JSON.stringify(decisions.value))
-  modal.value?.close()
+  go(a.kind === 'Restaurants' ? 'Restaurants' : 'Riders')
+  focusId.value = a.id
 }
 function go(p: Page) {
   focusId.value = ''
@@ -166,7 +161,19 @@ function logout() {
         :focus-id="focusId"
         :decisions="decisions"
         :notes="notes"
-        @change="updateRestaurant"
+        @change="updateReview"
+      />
+      <div v-if="page === 'Riders'" class="cards">
+        <article v-for="[icon, label, value] in riderCards" :key="label">
+          <i><Icon :name="icon!" /></i><div>{{ label }}<strong>{{ value }}</strong></div>
+        </article>
+      </div>
+      <RiderDirectory
+        v-if="page === 'Riders'"
+        :focus-id="focusId"
+        :decisions="decisions"
+        :notes="notes"
+        @change="updateReview"
       />
       <div class="panels" :class="{ split: overview }">
         <section v-if="overview || page === 'Analytics'">
@@ -188,7 +195,7 @@ function logout() {
           </div>
           <TrendChart :values="period" :key="range" />
         </section>
-        <section v-if="overview || page === 'Riders'">
+        <section v-if="overview">
           <div class="line">
             <h2>{{ overview ? 'Approval queue' : 'Registration requests' }}</h2>
             <span class="demo"
@@ -304,30 +311,6 @@ function logout() {
         </button>
       </section>
     </main>
-    <dialog ref="modal" aria-labelledby="request-title">
-      <template v-if="selected">
-        <div class="line">
-          <h2 id="request-title">{{ selected.name }}</h2>
-          <button aria-label="Close" @click="modal?.close()">
-            <Icon name="X" />
-          </button>
-        </div>
-        <p>
-          {{
-            selected.kind === 'Restaurants'
-              ? 'Restaurant registration'
-              : 'Rider onboarding'
-          }}
-          · {{ selected.id }}
-        </p>
-        <p>{{ selected.city }} · Submitted {{ selected.age }}h ago</p>
-        <p v-if="decisions[selected.id]">{{ decisions[selected.id] }}</p>
-        <div v-else class="actions">
-          <button class="outline" @click="decide('Rejected')">Reject</button
-          ><button class="red" @click="decide('Approved')">Approve</button>
-        </div>
-      </template>
-    </dialog>
   </div>
 </template>
 <style scoped src="./dashboard.css"></style>
