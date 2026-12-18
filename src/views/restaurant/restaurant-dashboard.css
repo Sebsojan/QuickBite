@@ -131,3 +131,138 @@
     display: inline-block;
   }
 }
+/* KITCHEN ORDER TICKET */
+
+.kot-preview {
+  width: 100%;
+  max-width: 480px;
+  margin-inline: auto;
+}
+
+.kot-paper {
+  padding: 24px;
+  background: #1e1e1e;
+  border: 1px solid #393939;
+  border-radius: 12px;
+}
+
+.kot-heading {
+  text-align: center;
+  padding-bottom: 20px;
+  border-bottom: 1px dashed #454545;
+}
+
+.kot-heading span {
+  display: block;
+  color: #ef7894;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.kot-heading h2 {
+  margin-bottom: 8px;
+}
+
+.kot-information {
+  display: grid;
+  gap: 12px;
+  padding: 18px 0;
+  border-bottom: 1px dashed #454545;
+}
+
+.kot-information > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.kot-information span {
+  color: #aaa;
+}
+
+.kot-items-heading,
+.kot-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  font-size: 13px;
+  border-bottom: 1px solid #353535;
+}
+
+.kot-items-heading {
+  color: #aaa;
+}
+
+.kot-item small {
+  margin-top: 5px;
+  line-height: 1.5;
+}
+
+.kot-instructions {
+  margin-top: 15px;
+  padding: 14px;
+  border-radius: 8px;
+  background: #292929;
+}
+
+.kot-instructions h3 {
+  font-size: 13px;
+  margin: 0 0 7px;
+}
+
+.kot-instructions p {
+  font-size: 12px;
+  color: #c5c5c5;
+  line-height: 1.6;
+}
+
+.kot-copy-status {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 12px;
+  color: #edc36f;
+}
+
+.kot-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.kot-actions button {
+  flex: 1;
+  min-height: 42px;
+}
+
+.kot-demo-note {
+  text-align: center;
+  margin-top: 14px !important;
+}
+
+.kot-view-action {
+  display: flex;
+  justify-content: flex-end;
+  margin: 12px 0;
+}
+
+.kot-view-action button {
+  min-height: 36px;
+  padding-inline: 14px;
+}
+
+@media (max-width: 640px) {
+  .kot-paper {
+    padding: 16px;
+  }
+
+  .kot-actions {
+    flex-direction: column;
+  }
+
+  .kot-view-action button {
+    width: 100%;
+  }
+}

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import QuickBiteLogo from '../common/QuickBiteLogo.vue'
 import BusinessTimePicker from '../common/BusinessTimePicker.vue'
 import Icon from './DashboardIcon.vue'
-
+import { clearNotifications } from '../../utils/notifications'
 import {
   useRestaurantSession,
   workingDaysOptions,
@@ -71,6 +71,8 @@ function toggleSidebar() {
 
 async function signOut() {
   accountOpen.value = false
+
+  clearNotifications()
   session.signOut()
 
   await router.replace({
