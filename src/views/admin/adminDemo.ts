@@ -61,6 +61,7 @@ export const days = Array.from({ length: 90 }, (_, i) => {
   return { date, count, amount: 0, label:date.toLocaleDateString('en-IN',{day:'numeric',month:'short'}) }
 })
 let id = 12839
+export type OrderStatus = 'Pending' | 'Preparing' | 'On the way' | 'Delivered' | 'Cancelled'
 export const orders = days
   .slice()
   .reverse()
@@ -68,10 +69,14 @@ export const orders = days
     Array.from({ length: day.count }, (_, i) => {
       const number = id--
       const amount = 199 + (Math.abs(number * 53) % 601)
-      const status =
+      const status: OrderStatus =
         d === 0 && i < 5
-          ? ['Delivered', 'Pending', 'Delivered', 'Preparing', 'On the way'][i]!
-          : 'Delivered'
+          ? (['Delivered', 'Pending', 'Delivered', 'Preparing', 'On the way'] as const)[i]!
+          : d === 0 && i < 29
+            ? (['Pending', 'Preparing', 'On the way'] as const)[i % 3]!
+            : i % 29 === 7
+              ? 'Cancelled'
+              : 'Delivered'
       if (status === 'Delivered') day.amount += amount
       const minutes = Math.floor(1350 - (i * 840) / day.count)
       return {
@@ -80,6 +85,7 @@ export const orders = days
         restaurant: restaurants[i % restaurants.length]!,
         amount,
         status,
+        daysAgo: d,
         time:
           (d === 0
             ? 'Today'
