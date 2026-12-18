@@ -8,6 +8,7 @@ import { applications, orders, days, nav, money, type Page } from './adminDemo'
 import Directory from './RestaurantDirectory.vue'
 import RiderDirectory from './RiderDirectory.vue'
 import OrderDirectory from './OrderDirectory.vue'
+import AnalyticsView from './AnalyticsView.vue'
 import { canCancel, cancellationKey, effectiveStatus, readCancellations, summarize } from './orderDetails'
 import { riders, riderStatus, riderOnline } from './riders'
 import { restaurants, status } from './restaurants'
@@ -162,7 +163,7 @@ function logout() {
         <h1>{{ overview ? 'Operations Command Center' : page }}</h1>
         <span class="demo">Demo data</span>
       </header>
-      <template v-if="overview || page === 'Analytics'">
+      <template v-if="overview">
         <div class="cards">
           <article v-for="[icon, label, value] in cards" :key="label">
             <i><Icon :name="icon!" /></i>
@@ -172,6 +173,7 @@ function logout() {
           </article>
         </div>
       </template>
+      <AnalyticsView v-if="page === 'Analytics'" :orders="allOrders" :decisions="decisions" :range="range" @range="range = $event" />
       <Directory
         v-if="page === 'Restaurants'"
         :focus-id="focusId"
@@ -192,7 +194,7 @@ function logout() {
         @change="updateReview"
       />
       <div class="panels" :class="{ split: overview }">
-        <section v-if="overview || page === 'Analytics'">
+        <section v-if="overview">
           <div class="line">
             <div>
               <h2>Orders trend</h2>
