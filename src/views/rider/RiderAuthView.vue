@@ -53,7 +53,7 @@ function handleRegister() {
   }
 
   // Sprint 1 mock registration
-  riderStore.login(name.value.trim(), email.value.trim())
+  riderStore.login(name.value.trim(), email.value.trim(), phone.value.trim())
   router.push('/rider/dashboard')
 }
 </script>

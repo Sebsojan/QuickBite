@@ -15,27 +15,39 @@ export const useRiderStore = defineStore('rider', () => {
 
   const isOnline = ref(false);
 
-  const deliveries = ref<Delivery[]>(mockDeliveries);
+  const freshDeliveries = () => mockDeliveries.map(d => ({ ...d, items: [...d.items] }));
+
+  const deliveries = ref<Delivery[]>(freshDeliveries());
 
   const activeDelivery = ref<Delivery | null>(null);
 
   // Mock login
-  function login(name: string, email: string) {
+  function login(name: string, email: string, phone = '') {
+    resetSession();
+
     rider.value = {
       id: 'RIDER001',
       name,
       email,
-      phone: '9876543210'
+      phone
     };
 
     isAuthenticated.value = true;
   }
 
-  // Logout
-  function logout() {
+  // Clear everything that belongs to one rider's session
+  function resetSession() {
     rider.value = null;
     isAuthenticated.value = false;
     isOnline.value = false;
+    activeDelivery.value = null;
+    deliveries.value = freshDeliveries();
+    completedDeliveries.value = 2;
+  }
+
+  // Logout
+  function logout() {
+    resetSession();
   }
 
   // Online / Offline
