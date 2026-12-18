@@ -7,6 +7,7 @@ import Icon from '../../components/restaurant/DashboardIcon.vue'
 import spread from '../../assets/restaurant-dashboard/food-spread.webp'
 import biryani from '../../assets/restaurant-dashboard/dish-3.webp'
 import RestaurantSettings from '../../components/restaurant/RestaurantSettings.vue'
+import RestaurantOrdersPanel from '../../components/restaurant/RestaurantOrdersPanel.vue'
 import {
   useRestaurantOrders,
   getOrderRemaining,
@@ -97,6 +98,16 @@ function notify(
 function selectPage(name:string){page.value=name;accountOpen.value=false;filter.value='All';panel.value=null}
 function setFilter(s:Filter){filter.value=s}
 const showingTicket = ref(false)
+const ticketFromInline = ref(false)
+
+function backFromTicket() {
+  showingTicket.value = false
+
+  if (ticketFromInline.value) {
+    panel.value = null
+    ticketFromInline.value = false
+  }
+}
 
 function detail(order: Order) {
   showingTicket.value = false
@@ -106,7 +117,10 @@ function detail(order: Order) {
   reason.value = 'Item unavailable'
   panel.value = 'order'
 }
-function openKitchenTicket(orderId: number) {
+function openKitchenTicket(
+  orderId: number,
+  fromInline = false
+) {
   const order = orderStore.findOrder(orderId)
 
   if (!order?.ticket) {
@@ -119,7 +133,8 @@ function openKitchenTicket(orderId: number) {
   }
 
   detail(order)
-  showingTicket.value = true
+ticketFromInline.value = fromInline
+showingTicket.value = true
 }
 
 function reprintKitchenTicket() {
@@ -148,7 +163,10 @@ const prep = ref(15)
 const declining = ref(false)
 const reason = ref('Item unavailable')
 function advance() {
-  const order = selectedOrder.value
+  advanceOrder(selectedOrder.value, prep.value, true)
+}
+
+function advanceOrder(order: Order | undefined, minutes: number, closeModal: boolean) {
 
   if (!order) return
 
@@ -161,7 +179,7 @@ function advance() {
     case 'New':
       success = orderStore.acceptOrder(
         orderId,
-        prep.value,
+        minutes,
       )
       break
 
@@ -185,11 +203,11 @@ function advance() {
       'Unable to update order',
     )
 
-    panel.value = null
+    if (closeModal) panel.value = null
     return
   }
 
-  panel.value = null
+  if (closeModal) panel.value = null
 
   switch (previousStatus) {
     case 'New':
@@ -226,13 +244,16 @@ function advance() {
 }
 
 function reject() {
-  const order = selectedOrder.value
+  declineOrder(selectedOrder.value, reason.value, true)
+}
+
+function declineOrder(order: Order | undefined, declineReason: string, closeModal: boolean) {
 
   if (!order) return
 
   const success = orderStore.declineOrder(
     order.id,
-    reason.value,
+    declineReason,
   )
 
   if (!success) {
@@ -242,17 +263,17 @@ function reject() {
       'Unable to decline order',
     )
 
-    panel.value = null
+    if (closeModal) panel.value = null
     return
   }
 
   notify(
-    `Order #QB${order.id} · ${reason.value}`,
+    `Order #QB${order.id} · ${declineReason}`,
     'error',
     'Order declined',
   )
 
-  panel.value = null
+  if (closeModal) panel.value = null
 }
 function remaining(order: Order) {
   return getOrderRemaining(order, now.value)
@@ -462,16 +483,16 @@ onUnmounted(() => {
         </div>
         <div class="photo-card"><img :src="spread" alt="Biryani, grilled chicken and other dishes from the kitchen"/></div>
       </div>
-      <div v-if="page==='Overview'||page==='Orders'||page==='Sales & Analytics'" class="lower-grid" :class="{'single':page!=='Overview'}">
-        <section v-if="page!=='Sales & Analytics'" class="card orders-card">
-          <h2>{{ page==='Orders'?'Orders':'Recent Orders' }}</h2>
+      <div v-if="page==='Overview'||page==='Sales & Analytics'" class="lower-grid" :class="{'single':page!=='Overview'}">
+        <section v-if="page==='Overview'" class="card orders-card">
+          <h2>Recent Orders</h2>
           <div class="filters" role="group" aria-label="Order filters">
             <button v-for="f in filters" :key="f" :aria-pressed="filter===f" @click="setFilter(f)">{{ f }} <span>{{ count(f) }}</span></button>
           </div>
           <div class="table-scroll">
             <table><thead><tr><th>Order ID</th><th>Dish</th><th>Time</th><th>Amount</th><th>Status</th></tr></thead>
             <tbody>
-              <tr v-for="o in (page==='Overview'?shown.slice(0,5):shown)" :key="o.id" @click="detail(o)">
+              <tr v-for="o in shown.slice(0,5)" :key="o.id" @click="detail(o)">
                 <td><button class="order-id" :aria-label="'View order QB'+o.id" @click.stop="detail(o)">#QB{{ o.id }}</button></td>
                 <td><div class="dish"><img :src="o.photo" alt=""/><span>{{ o.dish }}</span></div></td>
                 <td class="order-time">{{ timeLabel(o.received) }}</td><td>{{ currency(o.amount) }}</td>
@@ -482,7 +503,7 @@ onUnmounted(() => {
           </div>
           <button v-if="page==='Overview' && shown.length>5" class="view-all" @click="page='Orders'">View all {{ filter.toLowerCase() }} orders <Icon name="arrow" :size="15"/></button>
         </section>
-        <section v-if="page!=='Orders'" class="card sales-card">
+        <section class="card sales-card">
           <div class="section-head"><h2>Sales</h2><div class="range"><button v-for="p in (['Today','7 days'] as const)" :key="p" :aria-pressed="period===p" @click="period=p;selectedPoint=null">{{ p }}</button></div></div>
           <div class="sales-total">{{ currency(period==='Today'?sales:weekTotal) }}</div><p class="subtle">{{ completed.length+(period==='Today'?0:154) }} completed orders</p>
           <div class="chart">
@@ -497,6 +518,14 @@ onUnmounted(() => {
           </div>
         </section>
       </div>
+      <RestaurantOrdersPanel
+        v-else-if="page === 'Orders'"
+        :now="now"
+        @review="detail"
+        @ticket="id => openKitchenTicket(id, true)"
+        @advance="(order, minutes) => advanceOrder(order, minutes, false)"
+        @decline="(order, declineReason) => declineOrder(order, declineReason, false)"
+      />
       <RestaurantSettings v-else-if="page === 'Settings'" />
 
       <section v-else class="card planned"><Icon :name="nav.find(n=>n.name===page)?.icon||'grid'" :size="36"/><h2>{{ page }}</h2><p>This screen will be developed separately. The Overview is ready to explore.</p><button class="primary" @click="selectPage('Overview')">Back to Overview</button></section>
@@ -612,7 +641,7 @@ onUnmounted(() => {
     <button
       type="button"
       class="secondary"
-      @click="showingTicket = false"
+      @click="backFromTicket"
     >
       Back to order
     </button>
