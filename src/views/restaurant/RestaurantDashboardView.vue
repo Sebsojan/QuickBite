@@ -5,54 +5,31 @@ import { useRoute, useRouter } from 'vue-router'
 import { useRestaurantSession } from '../../stores/restaurantSession'
 import Icon from '../../components/restaurant/DashboardIcon.vue'
 import spread from '../../assets/restaurant-dashboard/food-spread.webp'
-import noodles from '../../assets/restaurant-dashboard/dish-0.webp'
-import burger from '../../assets/restaurant-dashboard/dish-1.webp'
-import pizza from '../../assets/restaurant-dashboard/dish-2.webp'
 import biryani from '../../assets/restaurant-dashboard/dish-3.webp'
-import pasta from '../../assets/restaurant-dashboard/dish-4.webp'
-import salad from '../../assets/restaurant-dashboard/dish-5.webp'
 import RestaurantSettings from '../../components/restaurant/RestaurantSettings.vue'
-import { playOrderChime } from '../../utils/orderChime'
+import {
+  useRestaurantOrders,
+  getOrderRemaining,
+} from '../../stores/restaurantOrders'
+
+import {
+  showNotification,
+  showKitchenNotification,
+  clearNotifications,
+} from '../../utils/notifications'
+
+import {
+  type RestaurantOrder as Order,
+  preparationOptions,
+  declineReasons,
+} from '../../types/restaurantOrder'
 
 const session = useRestaurantSession()
 const router = useRouter()
 const route = useRoute()
-type Status = 'New' | 'Preparing' | 'Ready' | 'With rider' | 'Completed' | 'Declined'
-type Order = { id: number; dish: string; photo: string; amount: number; quantity: number; received: number; status: Status; prep?: number; note?: string }
-const dishList = [{ dish:'Classic Chicken Burger',photo:burger },{dish:'Penne Arrabbiata',photo:pasta},{dish:'Chicken Biryani',photo:biryani},{dish:'Chilli Garlic Noodles',photo:noodles},{dish:'Caesar Salad',photo:salad},{dish:'Margherita Pizza',photo:pizza}]
-const started = Date.now()
-const activeOrders: Order[] = [
-  {id:1045,...dishList[0]!,amount:299,quantity:1,received:started-42000,status:'New',note:'No onions, please.'},
-  {id:1044,...dishList[1]!,amount:349,quantity:1,received:started-85000,status:'New'},
-  {id:1043,...dishList[2]!,amount:399,quantity:2,received:started-12*60000,status:'Preparing',prep:20},
-  {id:1042,...dishList[3]!,amount:329,quantity:1,received:started-15*60000,status:'Preparing',prep:15},
-  {id:1041,...dishList[4]!,amount:279,quantity:1,received:started-23*60000,status:'Ready'},
-]
-const completedOrders: Order[] = Array.from({length:32},(_,i)=>({id:1040-i,...dishList[i%dishList.length]!,amount:i===31?298:262,quantity:1,received:started-(35+i*12)*60000,status:'Completed'}))
-const orders = ref<Order[]>([...activeOrders,...completedOrders])
-watch(
-  () => orders.value.map((order) => order.id),
+const orderStore = useRestaurantOrders()
 
-  (currentIds, previousIds) => {
-    if (
-      !session.orderSoundEnabled ||
-      !session.acceptingOrders
-    ) {
-      return
-    }
-
-    const hasNewOrder = orders.value.some(
-      (order) =>
-        currentIds.includes(order.id) &&
-        !previousIds.includes(order.id) &&
-        order.status === 'New',
-    )
-
-    if (hasNewOrder) {
-      void playOrderChime()
-    }
-  },
-)
+const orders = computed(() => orderStore.orders)
 const nav = [{name:'Overview',icon:'grid'},{name:'Orders',icon:'bag'},{name:'Menu Management',icon:'menu'},{name:'Sales & Analytics',icon:'chart'},{name:'Reviews',icon:'star'},{name:'Settings',icon:'settings'}]
 const page = computed({
   get() {
@@ -106,40 +83,210 @@ const initials = computed(()=>owner.value.split(/\s+/).filter(Boolean).slice(0,2
 const today = computed(()=>new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short'}).format(now.value))
 const currency = (v:number) => '₹'+v.toLocaleString('en-IN')
 const timeLabel = (v:number) => new Intl.DateTimeFormat('en-IN',{hour:'numeric',minute:'2-digit'}).format(v).toUpperCase()
-const toast = ref('')
-let toastTimer: number|undefined
-function notify(s:string){toast.value=s;window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>toast.value='',3200)}
+function notify(
+  message: string,
+  type: 'success' | 'error' | 'warning' | 'info' = 'info',
+  title = 'Restaurant update',
+) {
+  showNotification({
+    type,
+    title,
+    message,
+  })
+}
 function selectPage(name:string){page.value=name;accountOpen.value=false;filter.value='All';panel.value=null}
 function setFilter(s:Filter){filter.value=s}
-function detail(o:Order){selectedId.value=o.id;prep.value=o.prep||15;declining.value=false;panel.value='order'}
+const showingTicket = ref(false)
+
+function detail(order: Order) {
+  showingTicket.value = false
+  selectedId.value = order.id
+  prep.value = order.prep ?? 15
+  declining.value = false
+  reason.value = 'Item unavailable'
+  panel.value = 'order'
+}
+function openKitchenTicket(orderId: number) {
+  const order = orderStore.findOrder(orderId)
+
+  if (!order?.ticket) {
+    notify(
+      'A kitchen ticket is not available for this order.',
+      'warning',
+      'KOT unavailable',
+    )
+    return
+  }
+
+  detail(order)
+  showingTicket.value = true
+}
+
+function reprintKitchenTicket() {
+  const order = selectedOrder.value
+
+  if (!order) return
+
+  if (!orderStore.reprintTicket(order.id)) {
+    notify(
+      'This ticket cannot be reprinted.',
+      'error',
+      'Reprint unavailable',
+    )
+    return
+  }
+
+  notify(
+    `Order #QB${order.id} · Duplicate ticket generated (demo).`,
+    'success',
+    'Kitchen ticket reprinted',
+  )
+}
+
 function reviewNext(){const o=orders.value.filter(o=>o.status==='New').sort((a,b)=>a.received-b.received)[0];if(o)detail(o)}
 const prep = ref(15)
 const declining = ref(false)
 const reason = ref('Item unavailable')
-function advance(){const o=selectedOrder.value;if(!o)return;
-  if(o.status==='New'){o.prep=prep.value;o.status='Preparing'}
-  else if(o.status==='Preparing')o.status='Ready'
-  else if(o.status==='Ready')o.status='With rider'
-  else if(o.status==='With rider')o.status='Completed'
-  notify(o.status==='Completed'?'Demo delivery completed': 'Order #QB'+o.id+' · '+o.status);panel.value=null
+function advance() {
+  const order = selectedOrder.value
+
+  if (!order) return
+
+  const orderId = order.id
+  const previousStatus = order.status
+
+  let success = false
+
+  switch (previousStatus) {
+    case 'New':
+      success = orderStore.acceptOrder(
+        orderId,
+        prep.value,
+      )
+      break
+
+    case 'Preparing':
+      success = orderStore.markReady(orderId)
+      break
+
+    case 'Ready':
+      success = orderStore.simulatePickup(orderId)
+      break
+
+    case 'With rider':
+      success = orderStore.simulateCompletion(orderId)
+      break
+  }
+
+  if (!success) {
+    notify(
+      'This order is no longer available for that action.',
+      'error',
+      'Unable to update order',
+    )
+
+    panel.value = null
+    return
+  }
+
+  panel.value = null
+
+  switch (previousStatus) {
+    case 'New':
+      showKitchenNotification(
+        orderId,
+        () => openKitchenTicket(orderId),
+      )
+      break
+
+    case 'Preparing':
+      notify(
+        `Order #QB${orderId} is waiting for rider pickup.`,
+        'success',
+        'Order ready',
+      )
+      break
+
+    case 'Ready':
+      notify(
+        `Order #QB${orderId} collected by demo rider.`,
+        'info',
+        'Order picked up',
+      )
+      break
+
+    case 'With rider':
+      notify(
+        `Order #QB${orderId} delivered successfully.`,
+        'success',
+        'Delivery completed',
+      )
+      break
+  }
 }
-function reject(){if(!selectedOrder.value)return;selectedOrder.value.status='Declined';notify('Order declined · '+reason.value);panel.value=null}
-function remaining(o:Order){return Math.max(0,180-Math.floor((now.value-o.received)/1000))}
+
+function reject() {
+  const order = selectedOrder.value
+
+  if (!order) return
+
+  const success = orderStore.declineOrder(
+    order.id,
+    reason.value,
+  )
+
+  if (!success) {
+    notify(
+      'This order can no longer be declined.',
+      'error',
+      'Unable to decline order',
+    )
+
+    panel.value = null
+    return
+  }
+
+  notify(
+    `Order #QB${order.id} · ${reason.value}`,
+    'error',
+    'Order declined',
+  )
+
+  panel.value = null
+}
+function remaining(order: Order) {
+  return getOrderRemaining(order, now.value)
+}
 function countdown(o:Order){const s=remaining(o);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function toggleOpen() {
   const nextStatus = !isOpen.value
 
   if (!session.setAcceptingOrders(nextStatus)) {
-    notify('Unable to update restaurant availability.')
+    notify(
+      'Unable to update restaurant availability.',
+      'error',
+      'Availability update failed',
+    )
+
     return
   }
 
   notify(
     nextStatus
-      ? 'Restaurant is accepting new orders.'
-      : 'Restaurant closed to new orders. Existing orders remain active.',
+      ? 'Your restaurant is accepting new orders.'
+      : 'Existing orders remain active.',
+    nextStatus ? 'success' : 'info',
+    nextStatus ? 'Restaurant opened' : 'Restaurant closed',
   )
-}async function signOut(){session.signOut();await router.replace({name:'restaurant-login'})}
+}
+async function signOut() {
+  clearNotifications()
+  session.signOut()
+
+  await router.replace({
+    name: 'restaurant-login',
+  })
+}
 let lastFocus: HTMLElement | null = null
 watch(panel, async (value, previous) => {
   if(value && !previous) lastFocus = document.activeElement as HTMLElement
@@ -156,8 +303,93 @@ function esc(e:KeyboardEvent){
     else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first?.focus()}
   }
 }
-onMounted(()=>{timer=window.setInterval(()=>{now.value=Date.now();for(const o of orders.value){if(o.status==='New' && remaining(o)===0){o.status='Declined';notify('Order #QB'+o.id+' expired · demo cancellation')}}},1000);window.addEventListener('keydown',esc)})
-onUnmounted(()=>{window.clearInterval(timer);window.clearTimeout(toastTimer);window.removeEventListener('keydown',esc)})
+
+// Automatically display newly received orders
+const pendingOrderPopups: number[] = []
+const popupSession = useRestaurantSession()
+
+watch(
+  [
+    () => popupSession.restaurant?.email,
+    () => orders.value.map(order => order.id),
+    panel,
+    selectedId,
+  ],
+  ([email, ids, currentPanel, currentId], [previousEmail, previousIds]) => {
+    // Reset the queue when switching restaurant accounts
+    if (email !== previousEmail) {
+      pendingOrderPopups.length = 0
+      return
+    }
+
+    // Detect genuinely new orders
+    for (const id of ids) {
+      const order = orders.value.find(o => o.id === id)
+
+      if (
+        !previousIds.includes(id) &&
+        order?.status === 'New' &&
+        !pendingOrderPopups.includes(id)
+      ) {
+        pendingOrderPopups.push(id)
+      }
+    }
+
+    // Do not reopen an order already being reviewed
+    if (currentPanel === 'order') {
+      const index = pendingOrderPopups.indexOf(currentId ?? -1)
+      if (index !== -1) {
+        pendingOrderPopups.splice(index, 1)
+      }
+    }
+
+    // Do not interrupt an existing modal
+    if (currentPanel !== null) return
+
+    // Open the next valid incoming order
+    while (pendingOrderPopups.length > 0) {
+      const id = pendingOrderPopups.shift()
+      const order = orders.value.find(o => o.id === id)
+
+      if (
+        order &&
+        order.status === 'New' &&
+        getOrderRemaining(order) > 0
+      ) {
+        now.value = Date.now()
+        detail(order)
+        break
+      }
+    }
+  },
+)
+onMounted(() => {
+  orderStore.expireNewOrders()
+
+  timer = window.setInterval(() => {
+    now.value = Date.now()
+
+    const expiredIds =
+      orderStore.expireNewOrders()
+
+    if (expiredIds.length === 1) {
+      notify(
+        `Order #QB${expiredIds[0]} expired.`,
+      )
+    } else if (expiredIds.length > 1) {
+      notify(
+        `${expiredIds.length} orders expired.`,
+      )
+    }
+  }, 1000)
+
+  window.addEventListener('keydown', esc)
+})
+onUnmounted(() => {
+  window.clearInterval(timer)
+  window.removeEventListener('keydown', esc)
+  clearNotifications()
+})
 </script>
 
 <template>
@@ -280,26 +512,194 @@ onUnmounted(()=>{window.clearInterval(timer);window.clearTimeout(toastTimer);win
   {{
     panel === 'notifications'
       ? 'Notifications'
-      : 'Order #QB' + selectedOrder?.id
+      : showingTicket
+  ? 'Kitchen order ticket'
+  : 'Order #QB' + selectedOrder?.id
   }}
 </h2>
 <button class="icon-button" aria-label="Close dialog" @click="panel=null"><Icon name="close"/></button></div>
         <div v-if="panel==='notifications'" class="drawer-content">
           <p v-if="!count('New')" class="subtle">You're all caught up.</p><button v-for="o in orders.filter(o=>o.status==='New')" :key="o.id" class="notification" @click="detail(o)"><span>New order #QB{{ o.id }}<small>{{ o.dish }}</small></span><Icon name="right"/></button></div>
-        <div v-else-if="selectedOrder" class="drawer-content order-content">
+        <div
+  v-else-if="showingTicket && selectedOrder?.ticket"
+  class="drawer-content kot-preview"
+>
+  <div class="kot-paper">
+    <div class="kot-heading">
+      <span>Kitchen Order Ticket</span>
+
+      <h2>
+        {{ selectedOrder.ticket.restaurantName }}
+      </h2>
+
+      <small>{{ selectedOrder.ticket.id }}</small>
+    </div>
+
+    <div class="kot-information">
+      <div>
+        <span>Order ID</span>
+        <strong>#QB{{ selectedOrder.id }}</strong>
+      </div>
+
+      <div>
+        <span>Accepted at</span>
+        <strong>
+          {{ timeLabel(selectedOrder.ticket.acceptedAt) }}
+        </strong>
+      </div>
+
+      <div>
+        <span>Preparation time</span>
+        <strong>
+          {{ selectedOrder.ticket.preparationMinutes }} min
+        </strong>
+      </div>
+    </div>
+
+    <div class="kot-items-heading">
+      <strong>Item</strong>
+      <strong>Qty</strong>
+    </div>
+
+    <div
+      v-for="item in selectedOrder.ticket.items"
+      :key="item.id"
+      class="kot-item"
+    >
+      <div>
+        <strong>{{ item.name }}</strong>
+
+        <small v-if="item.instructions">
+          {{ item.instructions }}
+        </small>
+      </div>
+
+      <strong>{{ item.quantity }}</strong>
+    </div>
+
+    <div
+      v-if="selectedOrder.ticket.instructions"
+      class="kot-instructions"
+    >
+      <h3>Customer instructions</h3>
+      <p>{{ selectedOrder.ticket.instructions }}</p>
+    </div>
+
+    <div class="kot-information">
+      <div>
+        <span>Print count</span>
+        <strong>{{ selectedOrder.ticket.printCount }}</strong>
+      </div>
+
+      <div>
+        <span>Last generated</span>
+        <strong>
+          {{ timeLabel(selectedOrder.ticket.lastPrintedAt) }}
+        </strong>
+      </div>
+    </div>
+
+    <div class="kot-copy-status">
+      {{
+        selectedOrder.ticket.printCount > 1
+          ? 'Duplicate ticket'
+          : 'Original ticket'
+      }}
+    </div>
+  </div>
+
+  <div class="kot-actions">
+    <button
+      type="button"
+      class="secondary"
+      @click="showingTicket = false"
+    >
+      Back to order
+    </button>
+
+    <button
+      v-if="
+        selectedOrder.status === 'Preparing' ||
+        selectedOrder.status === 'Ready'
+      "
+      type="button"
+      class="primary"
+      @click="reprintKitchenTicket"
+    >
+      Reprint KOT
+    </button>
+  </div>
+
+  <p class="subtle kot-demo-note">
+    Demo kitchen ticket. No physical printer connected.
+  </p>
+</div>
+
+          <div v-else-if="selectedOrder" class="drawer-content order-content">
           <div class="order-meta">
             <span class="badge" :class="selectedOrder.status.toLowerCase().replace(' ','-')">{{ selectedOrder.status }}</span>
             <span><Icon name="clock" :size="15"/> Received {{ timeLabel(selectedOrder.received) }}</span>
           </div>
+          <div
+  v-if="selectedOrder.ticket"
+  class="kot-view-action"
+>
+  <button
+    type="button"
+    class="secondary"
+    @click="openKitchenTicket(selectedOrder.id)"
+  >
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      aria-hidden="true"
+    >
+      <path d="M5 3h14v18l-4-2-3 2-3-2-4 2V3Z" />
+      <path d="M8 7h8M8 11h8M8 15h5" />
+    </svg>
+
+    View KOT
+  </button>
+</div>
           <div class="order-review-grid">
             <div class="review-items">
               <div class="order-summary">
                 <div class="order-summary-heading"><h3>Order items</h3><span>{{ selectedOrder.quantity }} {{ selectedOrder.quantity===1?'item':'items' }}</span></div>
-                <div class="order-item-row">
-                  <img :src="selectedOrder.photo" alt=""/>
-                  <div class="order-item-name"><strong>{{ selectedOrder.dish }}</strong><small>Qty: {{ selectedOrder.quantity }}</small></div>
-                  <strong class="order-price">{{ currency(selectedOrder.amount) }}</strong>
-                </div>
+                <div
+  v-for="item in selectedOrder.items"
+  :key="item.id"
+  class="order-item-row"
+>
+  <img
+    :src="item.photo"
+    :alt="item.name"
+  />
+
+  <div class="order-item-name">
+    <strong>{{ item.name }}</strong>
+
+    <small>
+      Qty: {{ item.quantity }}
+      · {{ currency(item.unitPrice) }} each
+    </small>
+
+    <small v-if="item.instructions">
+      {{ item.instructions }}
+    </small>
+  </div>
+
+  <strong class="order-price">
+    {{
+      currency(
+        item.quantity * item.unitPrice,
+      )
+    }}
+  </strong>
+</div>
                 <div class="order-total"><span>Order total</span><strong>{{ currency(selectedOrder.amount) }}</strong></div>
               </div>
               <div class="order-note"><h3>Customer instructions</h3><p>{{ selectedOrder.note || 'No special instructions.' }}</p></div>
@@ -314,12 +714,20 @@ onUnmounted(()=>{window.clearInterval(timer);window.clearTimeout(toastTimer);win
                   <small>3-minute acceptance limit</small>
                 </div>
                 <section v-if="declining" class="order-control">
-                  <h3>Decline reason</h3><label><span class="subtle">Select a reason</span><select v-model="reason"><option>Item unavailable</option><option>Kitchen at capacity</option><option>Closing early</option></select></label>
+                  <h3>Decline reason</h3><label><span class="subtle">Select a reason</span><select v-model="reason">
+  <option
+    v-for="option in declineReasons"
+    :key="option"
+    :value="option"
+  >
+    {{ option }}
+  </option>
+</select></label>
                 </section>
                 <section v-else class="order-control">
                   <h3>Preparation time</h3>
                   <div class="prep-options" role="group" aria-label="Preparation time">
-                    <button v-for="minutes in [10,15,20,30]" :key="minutes" class="prep-option" :aria-pressed="prep===minutes" @click="prep=minutes"><strong>{{ minutes }}</strong><small>min</small></button>
+                    <button v-for="minutes in preparationOptions" :key="minutes" class="prep-option" :aria-pressed="prep===minutes" @click="prep=minutes"><strong>{{ minutes }}</strong><small>min</small></button>
                   </div>
                 </section>
               </template>
@@ -340,7 +748,7 @@ onUnmounted(()=>{window.clearInterval(timer);window.clearTimeout(toastTimer);win
         </div>
       </section>
     </div></Transition>
-    <Transition name="pop"><div v-if="toast" class="toast" role="status">{{ toast }}</div></Transition>
+
   </div>
 </template>
 <style scoped src="./restaurant-dashboard.css"></style>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-
+import { showNotification } from '../../utils/notifications'
 import Icon from './DashboardIcon.vue'
 import { useRestaurantSession } from '../../stores/restaurantSession'
 import { playOrderChime } from '../../utils/orderChime'
@@ -57,8 +57,6 @@ const submitted = ref(false)
 const incorrectCurrent = ref(false)
 
 const passwordError = ref('')
-const passwordSuccess = ref('')
-const soundError = ref('')
 const soundBusy = ref(false)
 
 const validationErrors = computed(() => ({
@@ -127,7 +125,6 @@ function clearPasswordFields() {
 
 function openPasswordForm() {
   clearPasswordFields()
-  passwordSuccess.value = ''
   editingPassword.value = true
 }
 
@@ -139,7 +136,6 @@ function cancelPasswordChange() {
 function savePassword() {
   submitted.value = true
   passwordError.value = ''
-  passwordSuccess.value = ''
 
   if (
     Object.values(validationErrors.value).some(Boolean)
@@ -178,32 +174,66 @@ function savePassword() {
   clearPasswordFields()
   editingPassword.value = false
 
-  passwordSuccess.value =
-    'Your password has been updated for this demo session.'
+  showNotification({
+  type: 'success',
+  title: 'Password updated',
+  message: 'Your password has been changed for this demo session.',
+})
 }
 
 async function toggleSound() {
   if (soundBusy.value) return
 
-  soundError.value = ''
-
   if (session.orderSoundEnabled) {
-    session.setOrderSoundEnabled(false)
+    const changed = session.setOrderSoundEnabled(false)
+
+    showNotification({
+      type: changed ? 'info' : 'error',
+      title: changed
+        ? 'Alert sound disabled'
+        : 'Unable to update alert sound',
+      message: changed
+        ? 'New order sound alerts are now muted.'
+        : 'Please try again.',
+    })
+
     return
   }
 
   soundBusy.value = true
 
+  const accountEmail = session.restaurant?.email
+
   try {
     const played = await playOrderChime(true)
 
+    if (session.restaurant?.email !== accountEmail) return
+
     if (!played) {
-      soundError.value =
-        'Unable to enable audio. Please check your browser.'
+      showNotification({
+        type: 'error',
+        title: 'Unable to enable alert sound',
+        message: 'Please check your browser audio settings.',
+      })
+
       return
     }
 
-    session.setOrderSoundEnabled(true)
+    if (!session.setOrderSoundEnabled(true)) {
+      showNotification({
+        type: 'error',
+        title: 'Unable to update alert sound',
+        message: 'Please try again.',
+      })
+
+      return
+    }
+
+    showNotification({
+      type: 'success',
+      title: 'Alert sound enabled',
+      message: 'You will hear a chime when a new order arrives.',
+    })
   } finally {
     soundBusy.value = false
   }
@@ -501,41 +531,6 @@ async function toggleSound() {
     </button>
   </div>
 </form>
-
-      <div
-  v-if="passwordSuccess"
-  class="settings-success feedback-notice"
-  role="status"
->
-  <svg
-    width="22"
-    height="22"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.8"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <circle cx="12" cy="12" r="9" />
-    <path d="m8 12 3 3 5-6" />
-  </svg>
-
-  <div>
-    <strong>Password updated successfully</strong>
-    <p>{{ passwordSuccess }}</p>
-  </div>
-
-  <button
-    type="button"
-    class="dismiss-notice"
-    aria-label="Dismiss success message"
-    @click="passwordSuccess = ''"
-  >
-    &times;
-  </button>
-</div>
     </section>
 
     <!-- ORDER NOTIFICATIONS -->
@@ -582,39 +577,6 @@ async function toggleSound() {
         </button>
       </div>
 
-      <div
-  v-if="soundError"
-  class="settings-error feedback-notice"
-  role="alert"
->
-  <svg
-    width="22"
-    height="22"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.8"
-    stroke-linecap="round"
-    aria-hidden="true"
-  >
-    <circle cx="12" cy="12" r="9" />
-    <path d="M12 7v6M12 16h.01" />
-  </svg>
-
-  <div>
-    <strong>Unable to enable alert sound</strong>
-    <p>{{ soundError }}</p>
-  </div>
-
-  <button
-    type="button"
-    class="dismiss-notice"
-    aria-label="Dismiss error message"
-    @click="soundError = ''"
-  >
-    &times;
-  </button>
-</div>
     </section>
 
   </div>
