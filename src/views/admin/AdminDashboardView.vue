@@ -5,6 +5,9 @@ import { useAdminSession } from '../../stores/adminSession'
 import Icon from '../../components/admin/AdminIcon.vue'
 import TrendChart from '../../components/admin/TrendChart.vue'
 import { applications, orders, days, nav, money, type Page } from './adminDemo'
+import Directory from './RestaurantDirectory.vue'
+import { restaurants, status } from './restaurants'
+const focusId = ref('')
 const session = useAdminSession(),
   router = useRouter()
 const page = ref<Page>('Overview'),
@@ -18,6 +21,15 @@ const key = 'quickbite.demo.reviews'
 const decisions = ref<Record<string, string>>(
   JSON.parse(localStorage.getItem(key) ?? '{}'),
 )
+const notes = ref<Record<string, string>>(
+  JSON.parse(localStorage.getItem(key + '.notes') ?? '{}'),
+)
+function updateRestaurant(id: string, state: string, reason: string) {
+  decisions.value[id] = state
+  notes.value[id] = reason
+  localStorage.setItem(key, JSON.stringify(decisions.value))
+  localStorage.setItem(key + '.notes', JSON.stringify(notes.value))
+}
 const pending = computed(() =>
   applications.filter((a) => !decisions.value[a.id]),
 )
@@ -37,12 +49,23 @@ const cards = computed(() => [
     'Revenue',
     money(period.value.reduce((s, d) => s + d.amount, 0)),
   ],
-  ['Store', 'Active restaurants', '48'],
+  [
+    'Store',
+    'Active restaurants',
+    String(
+      restaurants.filter((r) => status(r, decisions.value) === 'Active').length,
+    ),
+  ],
   ['Bike', 'Active riders', '72'],
 ])
 const selected = ref<(typeof applications)[number]>()
 const modal = ref<HTMLDialogElement>()
 function review(a: (typeof applications)[number]) {
+  if (a.kind === 'Restaurants') {
+    go('Restaurants')
+    focusId.value = a.id
+    return
+  }
   selected.value = a
   modal.value?.showModal()
 }
@@ -53,6 +76,7 @@ function decide(state: string) {
   modal.value?.close()
 }
 function go(p: Page) {
+  focusId.value = ''
   page.value = p
   drawer.value = false
   query.value = ''
@@ -70,7 +94,12 @@ const results = computed(() =>
       )
     : orders,
 )
-function resetReviews() { decisions.value = {}; localStorage.removeItem(key) }
+function resetReviews() {
+  decisions.value = {}
+  notes.value = {}
+  localStorage.removeItem(key + '.notes')
+  localStorage.removeItem(key)
+}
 function logout() {
   session.logout()
   router.replace('/admin/login')
@@ -132,6 +161,13 @@ function logout() {
           </article>
         </div>
       </template>
+      <Directory
+        v-if="page === 'Restaurants'"
+        :focus-id="focusId"
+        :decisions="decisions"
+        :notes="notes"
+        @change="updateRestaurant"
+      />
       <div class="panels" :class="{ split: overview }">
         <section v-if="overview || page === 'Analytics'">
           <div class="line">
@@ -152,7 +188,7 @@ function logout() {
           </div>
           <TrendChart :values="period" :key="range" />
         </section>
-        <section v-if="overview || page === 'Restaurants' || page === 'Riders'">
+        <section v-if="overview || page === 'Riders'">
           <div class="line">
             <h2>{{ overview ? 'Approval queue' : 'Registration requests' }}</h2>
             <span class="demo"
