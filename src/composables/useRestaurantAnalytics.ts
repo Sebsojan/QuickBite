@@ -22,6 +22,7 @@ import {
   calculateMenuPerformance,
   calculateOperationsSummary,
   calculateHourlyOrderActivity,
+  generateBusinessInsights,
 } from '../utils/restaurantAnalytics'
 
 function toDateInputValue(date: Date): string {
@@ -176,6 +177,24 @@ export function useRestaurantAnalytics() {
     )
   })
 
+  const insights = computed(() => {
+    const current = summary.value
+    const previous = previousSummary.value
+    const performance = operations.value
+
+    if (!current || !previous || !performance) {
+      return []
+    }
+
+    return generateBusinessInsights(
+      current,
+      previous,
+      menuPerformance.value,
+      performance,
+      hourlyActivity.value,
+    )
+  })
+
   const hasData = computed(() =>
     (summary.value?.totalOrders ?? 0) > 0,
   )
@@ -215,6 +234,7 @@ export function useRestaurantAnalytics() {
     menuPerformance,
     operations,
     hourlyActivity,
+    insights,
     hasData,
     setPeriod,
     setCustomRange,
