@@ -9,6 +9,7 @@ import spread from '../../assets/restaurant-dashboard/food-spread.webp'
 import biryani from '../../assets/restaurant-dashboard/dish-3.webp'
 import RestaurantSettings from '../../components/restaurant/RestaurantSettings.vue'
 import RestaurantOrdersPanel from '../../components/restaurant/RestaurantOrdersPanel.vue'
+import RestaurantSalesAnalytics from '../../components/restaurant/RestaurantSalesAnalytics.vue'
 import {
   useRestaurantOrders,
   getOrderRemaining,
@@ -504,7 +505,9 @@ onUnmounted(() => {
           </div>
           <button v-if="page==='Overview' && shown.length>5" class="view-all" @click="page='Orders'">View all {{ filter.toLowerCase() }} orders <Icon name="arrow" :size="15"/></button>
         </section>
-        <section class="card sales-card">
+        <RestaurantSalesAnalytics v-if="page === 'Sales & Analytics'" />
+
+        <section v-if="page === 'Overview'" class="card sales-card">
           <div class="section-head"><h2>Sales</h2><div class="range"><button v-for="p in (['Today','7 days'] as const)" :key="p" :aria-pressed="period===p" @click="period=p;selectedPoint=null">{{ p }}</button></div></div>
           <div class="sales-total">{{ currency(period==='Today'?sales:weekTotal) }}</div><p class="subtle">{{ completed.length+(period==='Today'?0:154) }} completed orders</p>
           <div class="chart">
