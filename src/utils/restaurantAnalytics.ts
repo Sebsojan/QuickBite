@@ -664,3 +664,154 @@ export function calculateHourlyOrderActivity(
 
   return activity
 }
+
+export function generateBusinessInsights(
+  summary: AnalyticsSummary,
+  previousSummary: AnalyticsSummary,
+  menuPerformance: readonly import('../types/restaurantAnalytics').MenuPerformanceItem[],
+  operations: import('../types/restaurantAnalytics').OperationsSummary,
+  hourlyActivity: readonly import('../types/restaurantAnalytics').HourlyOrderActivity[],
+): import('../types/restaurantAnalytics').BusinessInsight[] {
+  type Insight =
+    import('../types/restaurantAnalytics').BusinessInsight
+
+  const insights: Insight[] = []
+
+  const currency = new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  })
+
+  const salesComparison = calculateAnalyticsComparison(
+    summary.totalSales,
+    previousSummary.totalSales,
+  )
+
+  if (salesComparison.change !== null) {
+    if (salesComparison.direction === 'up') {
+      insights.push({
+        id: 'sales-growth',
+        title: 'Sales are growing',
+        description:
+          `Sales increased by ${salesComparison.change}% ` +
+          'compared with the previous period.',
+        type: 'positive',
+      })
+    } else if (salesComparison.direction === 'down') {
+      insights.push({
+        id: 'sales-decline',
+        title: 'Sales decreased',
+        description:
+          `Sales decreased by ${Math.abs(salesComparison.change)}% ` +
+          'compared with the previous period.',
+        type: 'warning',
+      })
+    }
+  } else if (
+    summary.totalSales > 0 &&
+    previousSummary.totalSales === 0
+  ) {
+    insights.push({
+      id: 'new-sales',
+      title: 'New sales recorded',
+      description:
+        `${currency.format(summary.totalSales)} in sales ` +
+        'was recorded, compared with no sales in the previous period.',
+      type: 'positive',
+    })
+  }
+
+  const topItem = menuPerformance[0]
+
+  if (topItem && topItem.totalRevenue > 0) {
+    insights.push({
+      id: 'top-menu-item',
+      title: 'Top-performing dish',
+      description:
+        `${topItem.name} generated ` +
+        `${currency.format(topItem.totalRevenue)} ` +
+        `from ${topItem.quantitySold} items sold.`,
+      type: 'positive',
+    })
+  }
+
+  const peakOrders = hourlyActivity.reduce(
+    (maximum, point) =>
+      Math.max(maximum, point.orders),
+    0,
+  )
+
+  const peakHours = hourlyActivity.filter(
+    point =>
+      peakOrders > 0 &&
+      point.orders === peakOrders,
+  )
+
+  const peakHour = peakHours[0]
+
+  if (peakHour) {
+    const tied = peakHours.length > 1
+
+    insights.push({
+      id: 'peak-order-hour',
+      title: 'Peak order activity',
+      description:
+        `${peakHour.label} was ` +
+        `${tied ? 'one of your busiest hours' : 'your busiest hour'} ` +
+        `with ${peakHour.orders} ` +
+        `incoming ${peakHour.orders === 1 ? 'order' : 'orders'}.`,
+      type: 'neutral',
+    })
+  }
+
+  if (operations.expiredOrders > 0) {
+    insights.push({
+      id: 'expired-orders',
+      title: 'Missed orders',
+      description:
+        `${operations.expiredOrders} ` +
+        `${operations.expiredOrders === 1 ? 'order expired' : 'orders expired'} ` +
+        'before being accepted during the selected period.',
+      type: 'warning',
+    })
+  }
+
+  if (operations.declinedOrders > 0) {
+    insights.push({
+      id: 'declined-orders',
+      title: 'Declined orders',
+      description:
+        `${operations.declinedOrders} ` +
+        `${operations.declinedOrders === 1 ? 'order was' : 'orders were'} ` +
+        'declined during the selected period.',
+      type: 'warning',
+    })
+  }
+
+  if (
+    summary.totalOrders > 0 &&
+    summary.completionRate === 100
+  ) {
+    insights.push({
+      id: 'full-completion',
+      title: 'All finalized orders completed',
+      description:
+        `All ${summary.totalOrders} finalized orders ` +
+        'were successfully completed.',
+      type: 'positive',
+    })
+  }
+
+  if (insights.length === 0) {
+    insights.push({
+      id: 'insufficient-data',
+      title: 'No additional insights',
+      description:
+        'More order activity may reveal useful performance trends.',
+      type: 'neutral',
+    })
+  }
+
+  return insights
+}
