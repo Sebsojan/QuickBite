@@ -528,3 +528,139 @@ export function calculateMenuPerformance(
         a.id - b.id,
     )
 }
+
+export function calculateOperationsSummary(
+  orders: readonly RestaurantOrder[],
+  range: AnalyticsDateRange,
+): import('../types/restaurantAnalytics').OperationsSummary {
+  const finalizedOrders =
+    getFinalizedOrdersInRange(orders, range)
+
+  const summary = calculateAnalyticsSummary(
+    orders,
+    range,
+  )
+
+  const acceptanceTimes: number[] = []
+  const preparationTimes: number[] = []
+  const handoffTimes: number[] = []
+
+  function addDuration(
+    samples: number[],
+    start: number | undefined,
+    end: number | undefined,
+  ) {
+    if (
+      typeof start !== 'number' ||
+      typeof end !== 'number' ||
+      !Number.isFinite(start) ||
+      !Number.isFinite(end) ||
+      end < start
+    ) {
+      return
+    }
+
+    samples.push((end - start) / 60000)
+  }
+
+  function average(samples: number[]): number | null {
+    if (samples.length === 0) return null
+
+    const total = samples.reduce(
+      (sum, value) => sum + value,
+      0,
+    )
+
+    return Math.round(
+      (total / samples.length) * 10,
+    ) / 10
+  }
+
+  for (const order of finalizedOrders) {
+    addDuration(
+      acceptanceTimes,
+      order.received,
+      order.acceptedAt,
+    )
+
+    addDuration(
+      preparationTimes,
+      order.acceptedAt,
+      order.readyAt,
+    )
+
+    addDuration(
+      handoffTimes,
+      order.readyAt,
+      order.pickedUpAt,
+    )
+  }
+
+  return {
+    completedOrders: summary.completedOrders,
+    declinedOrders: summary.declinedOrders,
+    expiredOrders: summary.expiredOrders,
+    completionRate: summary.completionRate,
+
+    averageAcceptanceMinutes:
+      average(acceptanceTimes),
+
+    averagePreparationMinutes:
+      average(preparationTimes),
+
+    averageHandoffMinutes:
+      average(handoffTimes),
+
+    acceptanceSampleCount:
+      acceptanceTimes.length,
+
+    preparationSampleCount:
+      preparationTimes.length,
+
+    handoffSampleCount:
+      handoffTimes.length,
+  }
+}
+
+
+export function calculateHourlyOrderActivity(
+  orders: readonly RestaurantOrder[],
+  range: AnalyticsDateRange,
+): import('../types/restaurantAnalytics').HourlyOrderActivity[] {
+  const formatter = new Intl.DateTimeFormat(
+    'en-IN',
+    { hour: 'numeric', hour12: true },
+  )
+
+  const activity = Array.from(
+    { length: 24 },
+    (_, hour) => ({
+      hour,
+      label: formatter.format(
+        new Date(2026, 0, 1, hour),
+      ),
+      orders: 0,
+    }),
+  )
+
+  for (const order of orders) {
+    if (
+      !isWithinAnalyticsRange(
+        order.received,
+        range,
+      )
+    ) {
+      continue
+    }
+
+    const hour = new Date(order.received).getHours()
+
+    const bucket = activity[hour]
+
+    if (bucket) {
+      bucket.orders += 1
+    }
+  }
+
+  return activity
+}

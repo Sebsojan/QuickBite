@@ -1,4 +1,4 @@
-﻿import {
+import {
   computed,
   onMounted,
   onUnmounted,
@@ -20,6 +20,8 @@ import {
   calculateAnalyticsComparison,
   calculateAnalyticsTrend,
   calculateMenuPerformance,
+  calculateOperationsSummary,
+  calculateHourlyOrderActivity,
 } from '../utils/restaurantAnalytics'
 
 function toDateInputValue(date: Date): string {
@@ -156,6 +158,24 @@ export function useRestaurantAnalytics() {
     )
   })
 
+  const operations = computed(() => {
+    if (!ranges.value) return null
+
+    return calculateOperationsSummary(
+      orders.value,
+      ranges.value.current,
+    )
+  })
+
+  const hourlyActivity = computed(() => {
+    if (!ranges.value) return []
+
+    return calculateHourlyOrderActivity(
+      orders.value,
+      ranges.value.current,
+    )
+  })
+
   const hasData = computed(() =>
     (summary.value?.totalOrders ?? 0) > 0,
   )
@@ -193,9 +213,10 @@ export function useRestaurantAnalytics() {
     trend,
     chartData,
     menuPerformance,
+    operations,
+    hourlyActivity,
     hasData,
     setPeriod,
     setCustomRange,
   }
 }
-
