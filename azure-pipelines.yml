@@ -1,0 +1,71 @@
+﻿name: QuickBite-CI-$(Date:yyyyMMdd)-$(Rev:r)
+
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+      - feature/qb-109-*
+
+pr:
+  branches:
+    include:
+      - '*'
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  nodeVersion: '22.24.0'
+
+stages:
+  - stage: ContinuousIntegration
+    displayName: 'Continuous Integration'
+
+    jobs:
+      - job: FrontendValidation
+        displayName: 'Validate QuickBite Frontend'
+        timeoutInMinutes: 15
+
+        steps:
+          - checkout: self
+            clean: true
+
+          - task: UseNode@1
+            displayName: 'Install Node.js'
+            inputs:
+              version: '$(nodeVersion)'
+              checkLatest: false
+
+          - script: |
+              node --version
+              npm --version
+            displayName: 'Verify Node.js and npm'
+
+          - script: npm ci
+            displayName: 'Install dependencies'
+
+          - script: npm run type-check
+            displayName: 'TypeScript type-check'
+
+          - script: |
+              npm test -- --reporter=default --reporter=junit --outputFile=test-results/junit.xml
+            displayName: 'Run automated frontend tests'
+
+          - task: PublishTestResults@2
+            displayName: 'Publish frontend test results'
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: 'test-results/junit.xml'
+              searchFolder: '$(Build.SourcesDirectory)'
+              failTaskOnFailedTests: true
+              failTaskOnMissingResultsFile: false
+              testRunTitle: 'QuickBite Frontend Tests'
+
+          - script: npm run build-only
+            displayName: 'Build frontend application'
+
+          - publish: '$(Build.SourcesDirectory)/dist'
+            artifact: 'quickbite-frontend'
+            displayName: 'Publish frontend build artifact'
