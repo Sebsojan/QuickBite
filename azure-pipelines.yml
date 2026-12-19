@@ -1,4 +1,4 @@
-﻿name: QuickBite-CI-$(Date:yyyyMMdd)-$(Rev:r)
+name: QuickBite-CI-$(Date:yyyyMMdd)-$(Rev:r)
 
 trigger:
   branches:
