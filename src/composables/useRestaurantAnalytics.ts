@@ -19,6 +19,7 @@ import {
   calculateAnalyticsSummary,
   calculateAnalyticsComparison,
   calculateAnalyticsTrend,
+  calculateMenuPerformance,
 } from '../utils/restaurantAnalytics'
 
 function toDateInputValue(date: Date): string {
@@ -146,6 +147,15 @@ export function useRestaurantAnalytics() {
     })),
   )
 
+  const menuPerformance = computed(() => {
+    if (!ranges.value) return []
+
+    return calculateMenuPerformance(
+      orders.value,
+      ranges.value.current,
+    )
+  })
+
   const hasData = computed(() =>
     (summary.value?.totalOrders ?? 0) > 0,
   )
@@ -182,8 +192,10 @@ export function useRestaurantAnalytics() {
     comparisons,
     trend,
     chartData,
+    menuPerformance,
     hasData,
     setPeriod,
     setCustomRange,
   }
 }
+

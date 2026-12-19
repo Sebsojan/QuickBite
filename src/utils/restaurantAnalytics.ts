@@ -454,3 +454,77 @@ export function calculateAnalyticsTrend(
 
   return points
 }
+// Calculate menu item performance from completed orders.
+
+export function calculateMenuPerformance(
+  orders: readonly RestaurantOrder[],
+  range: AnalyticsDateRange,
+): import('../types/restaurantAnalytics').MenuPerformanceItem[] {
+  type PerformanceItem =
+    import('../types/restaurantAnalytics').MenuPerformanceItem
+
+  const completedOrders =
+    getFinalizedOrdersInRange(orders, range).filter(
+      order => order.status === 'Completed',
+    )
+
+  const items = new Map<number, PerformanceItem>()
+
+  for (const order of completedOrders) {
+    const countedItems = new Set<number>()
+
+    for (const item of order.items) {
+      let performance = items.get(item.id)
+
+      if (!performance) {
+        performance = {
+          id: item.id,
+          name: item.name,
+          photo: item.photo,
+          quantitySold: 0,
+          totalRevenue: 0,
+          orderCount: 0,
+          revenueShare: 0,
+        }
+
+        items.set(item.id, performance)
+      }
+
+      performance.quantitySold += item.quantity
+
+      performance.totalRevenue +=
+        item.quantity * item.unitPrice
+
+      if (!countedItems.has(item.id)) {
+        performance.orderCount += 1
+        countedItems.add(item.id)
+      }
+    }
+  }
+
+  const totalRevenue = Array.from(items.values()).reduce(
+    (total, item) => total + item.totalRevenue,
+    0,
+  )
+
+  return Array.from(items.values())
+    .map(item => ({
+      ...item,
+
+      totalRevenue:
+        Math.round(item.totalRevenue * 100) / 100,
+
+      revenueShare:
+        totalRevenue > 0
+          ? Math.round(
+              (item.totalRevenue / totalRevenue) * 1000,
+            ) / 10
+          : 0,
+    }))
+    .sort(
+      (a, b) =>
+        b.totalRevenue - a.totalRevenue ||
+        b.quantitySold - a.quantitySold ||
+        a.id - b.id,
+    )
+}
