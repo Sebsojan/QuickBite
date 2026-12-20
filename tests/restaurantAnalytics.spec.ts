@@ -499,4 +499,3 @@ describe('Business insights', () => {
     expect(result[0]?.type).toBe('neutral')
   })
 })
-
