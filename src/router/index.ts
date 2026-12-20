@@ -1,16 +1,56 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import {
-  useRestaurantSession,
-  validateProfile,
-} from '../stores/restaurantSession'
+
+// Customer module
+import CustomerMenuView from '../views/customer/CustomerMenuView.vue'
+import CartView from '../views/customer/CartView.vue'
+import CheckoutView from '../views/customer/CheckoutView.vue'
+import OrderConfirmationView from '../views/customer/OrderConfirmationView.vue'
+import OrderHistoryView from '../views/customer/OrderHistoryView.vue'
+
+// Restaurant module
+import { useRestaurantSession, validateProfile } from '../stores/restaurantSession'
 import HomeView from '../views/HomeView.vue'
 
-const restaurantAuthView = () => import('../views/restaurant/RestaurantAuthView.vue')
+const restaurantAuthView = () =>
+  import('../views/restaurant/RestaurantAuthView.vue')
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+
   routes: [
-    { path: '/', name: 'home', component: HomeView },
+    // Customer routes
+    {
+      path: '/',
+      name: 'customer-menu',
+      component: CustomerMenuView,
+    },
+    {
+      path: '/cart',
+      name: 'customer-cart',
+      component: CartView,
+    },
+    {
+      path: '/checkout',
+      name: 'customer-checkout',
+      component: CheckoutView,
+    },
+    {
+      path: '/order-confirmation/:id',
+      name: 'order-confirmation',
+      component: OrderConfirmationView,
+    },
+    {
+      path: '/orders',
+      name: 'customer-orders',
+      component: OrderHistoryView,
+    },
+
+    // Restaurant routes
+    {
+      path: '/restaurant',
+      name: 'home',
+      component: HomeView,
+    },
     {
       path: '/restaurant/login',
       name: 'restaurant-login',
@@ -32,35 +72,37 @@ const router = createRouter({
     {
       path: '/restaurant/profile',
       name: 'restaurant-profile',
-      component: () => import('../views/restaurant/RestaurantProfileView.vue'),
+      component: () =>
+        import('../views/restaurant/RestaurantProfileView.vue'),
       beforeEnter: () => {
-  const { restaurant } = useRestaurantSession()
+        const { restaurant } = useRestaurantSession()
 
-  if (!restaurant?.approved) {
-    return { name: 'restaurant-login' }
-  }
-},
+        if (!restaurant?.approved) {
+          return { name: 'restaurant-login' }
+        }
+      },
     },
     {
       path: '/restaurant/dashboard',
       name: 'restaurant-dashboard',
-      component: () => import('../views/restaurant/RestaurantDashboardView.vue'),
+      component: () =>
+        import('../views/restaurant/RestaurantDashboardView.vue'),
       beforeEnter: () => {
-  const { restaurant } = useRestaurantSession()
+        const { restaurant } = useRestaurantSession()
 
-  if (!restaurant?.approved) {
-    return { name: 'restaurant-login' }
-  }
+        if (!restaurant?.approved) {
+          return { name: 'restaurant-login' }
+        }
 
-  if (
-    !restaurant.profile ||
-    !Object.values(
-      validateProfile(restaurant, restaurant.profile),
-    ).every(Boolean)
-  ) {
-    return { name: 'restaurant-profile' }
-  }
-},
+        if (
+          !restaurant.profile ||
+          !Object.values(
+            validateProfile(restaurant, restaurant.profile),
+          ).every(Boolean)
+        ) {
+          return { name: 'restaurant-profile' }
+        }
+      },
     },
   ],
 })
