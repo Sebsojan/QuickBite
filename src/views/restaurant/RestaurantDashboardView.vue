@@ -14,7 +14,11 @@ import {
   useRestaurantOrders,
   getOrderRemaining,
 } from '../../stores/restaurantOrders'
-
+import {
+  getAnalyticsPeriodRanges,
+  calculateAnalyticsSummary,
+  calculateAnalyticsTrend,
+} from '../../utils/restaurantAnalytics'
 import {
   showNotification,
   showKitchenNotification,
@@ -65,18 +69,100 @@ type Filter = typeof filters[number]
 const filter = ref<Filter>('All')
 const count = (s: Filter) => orders.value.filter(o=>s==='All'?['New','Preparing','Ready','With rider'].includes(o.status):o.status===s).length
 const shown = computed(()=>orders.value.filter(o=>filter.value==='All'?['New','Preparing','Ready','With rider'].includes(o.status):o.status===filter.value))
-const period = ref<'Today'|'7 days'>('Today')
-const completed = computed(()=>orders.value.filter(o=>o.status==='Completed'))
-const sales = computed(()=>completed.value.reduce((sum,o)=>sum+o.amount,0))
-const weekPrior = [4700,6100,5600,7800,7700,6580]
-const weekTotal = computed(()=>weekPrior.reduce((a,b)=>a+b,0)+sales.value)
-const values = computed(()=>period.value==='Today'?[.075,.14,.11,.16,.18,.15,.185].map(r=>Math.round(sales.value*r)):[...weekPrior,sales.value])
-const chartLabels = computed(()=>period.value==='Today'?['11 AM','1 PM','3 PM','5 PM','7 PM','9 PM','11 PM']:Array.from({length:7},(_,i)=>new Intl.DateTimeFormat('en-IN',{weekday:'short'}).format(now.value-(6-i)*86400000)))
-const chartMax = computed(()=>Math.ceil(Math.max(...values.value,1)/(period.value==='Today'?1000:2000))*(period.value==='Today'?1000:2000))
-const points = computed(()=>values.value.map((v,i)=>({x:44+i*54,y:176-150*v/chartMax.value})))
-const line = computed(()=>points.value.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' '))
-const selectedPoint = ref<number|null>(null)
 const now = ref(Date.now())
+
+const period = ref<'Today' | '7 days'>('Today')
+
+const overviewRanges = computed(() =>
+  getAnalyticsPeriodRanges(
+    period.value === 'Today'
+      ? 'today'
+      : 'last7days',
+    now.value,
+  ),
+)
+
+const todaySummary = computed(() => {
+  const ranges = getAnalyticsPeriodRanges(
+    'today',
+    now.value,
+  )
+
+  return ranges
+    ? calculateAnalyticsSummary(
+        orders.value,
+        ranges.current,
+      )
+    : null
+})
+
+const overviewSummary = computed(() => {
+  if (!overviewRanges.value) return null
+
+  return calculateAnalyticsSummary(
+    orders.value,
+    overviewRanges.value.current,
+  )
+})
+
+const overviewTrend = computed(() => {
+  if (!overviewRanges.value) return []
+
+  return calculateAnalyticsTrend(
+    orders.value,
+    overviewRanges.value.current,
+  )
+})
+
+const values = computed(() =>
+  overviewTrend.value.map(point => point.sales),
+)
+
+const chartLabels = computed(() =>
+  overviewTrend.value.map(point => point.label),
+)
+
+const chartMax = computed(() => {
+  const maximum = Math.max(0, ...values.value)
+  const rawStep = Math.max(1, maximum / 4)
+
+  const magnitude =
+    10 ** Math.floor(Math.log10(rawStep))
+
+  const step =
+    [1, 2, 5, 10].find(
+      value => value * magnitude >= rawStep,
+    ) ?? 10
+
+  return step * magnitude * 4
+})
+
+const points = computed(() =>
+  values.value.map((value, index) => ({
+    x: 44 + ((index + 0.5) * 326) / values.value.length,
+    y: 176 - (150 * value) / chartMax.value,
+  })),
+)
+
+const line = computed(() =>
+  points.value
+    .map(
+      (point, index) =>
+        `${index ? 'L' : 'M'}${point.x} ${point.y}`,
+    )
+    .join(' '),
+)
+
+const area = computed(() => {
+  const first = points.value[0]
+  const last = points.value[points.value.length - 1]
+
+  if (!first || !last) return ''
+
+  return `${line.value} L${last.x} 176 L${first.x} 176 Z`
+})
+
+const selectedPoint = ref<number | null>(null)
 let timer: number | undefined
 const profile = computed(() => session.restaurant?.profile)
 
@@ -481,7 +567,7 @@ onUnmounted(() => {
         <div class="middle-grid">
           <button class="card metric-card preparing" @click="setFilter('Preparing')"><div><strong class="metric">{{ count('Preparing') }}</strong><div>Preparing</div></div><Icon name="pot" :size="27"/></button>
           <button class="card metric-card ready" @click="setFilter('Ready')"><div><strong class="metric">{{ count('Ready') }}</strong><div>Ready</div></div><Icon name="ready" :size="26"/></button>
-          <button class="card metric-card done" @click="setFilter('Completed')"><div><strong class="metric">{{ count('Completed') }}</strong><div>Completed today</div></div><Icon name="check" :size="26"/></button>
+          <button class="card metric-card done" @click="setFilter('Completed')"><div><strong class="metric">{{ todaySummary?.completedOrders ?? 0 }}</strong><div>Completed today</div></div><Icon name="check" :size="26"/></button>
         </div>
         <div class="photo-card"><img :src="spread" alt="Biryani, grilled chicken and other dishes from the kitchen"/></div>
       </div>
@@ -509,17 +595,118 @@ onUnmounted(() => {
 
         <section v-if="page === 'Overview'" class="card sales-card">
           <div class="section-head"><h2>Sales</h2><div class="range"><button v-for="p in (['Today','7 days'] as const)" :key="p" :aria-pressed="period===p" @click="period=p;selectedPoint=null">{{ p }}</button></div></div>
-          <div class="sales-total">{{ currency(period==='Today'?sales:weekTotal) }}</div><p class="subtle">{{ completed.length+(period==='Today'?0:154) }} completed orders</p>
+          <div class="sales-total">
+  {{ currency(overviewSummary?.totalSales ?? 0) }}
+</div>
+
+<p class="subtle">
+  {{ overviewSummary?.completedOrders ?? 0 }}
+  completed orders
+</p>
           <div class="chart">
-            <svg viewBox="0 0 400 210" role="img" :aria-label="'Sample sales in '+period">
-              <defs><linearGradient id="qb-sales-fill" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#b6b6b6" stop-opacity=".32"/><stop offset="1" stop-color="#b6b6b6" stop-opacity=".04"/></linearGradient></defs>
-              <g v-for="i in 5" :key="i"><line x1="44" :y1="176-(i-1)*37.5" x2="370" :y2="176-(i-1)*37.5" stroke="#383838"/><text x="37" :y="180-(i-1)*37.5" text-anchor="end">{{ Math.round(chartMax*(i-1)/4).toLocaleString('en-IN') }}</text></g>
-              <path :d="line+' L368 176 L44 176 Z'" fill="url(#qb-sales-fill)"/><path :key="period" class="sales-line" :d="line" fill="none" stroke="#f3f3f3" stroke-width="2.5" stroke-linejoin="round"/>
-              <g v-for="(p,i) in points" :key="i"><circle :cx="p.x" :cy="p.y" r="4" fill="#fafafa"/><text :x="p.x" y="197" text-anchor="middle">{{ chartLabels[i] }}</text></g>
-            </svg>
-            <div class="chart-targets"><button v-for="(v,i) in values" :key="i" :aria-label="chartLabels[i]+': '+currency(v)" @mouseenter="selectedPoint=i" @mouseleave="selectedPoint=null" @focus="selectedPoint=i" @blur="selectedPoint=null" @click="selectedPoint=i"></button></div>
-            <div v-if="selectedPoint!==null" class="chart-tip">{{ chartLabels[selectedPoint] }} · {{ currency(values[selectedPoint] ?? 0) }}</div>
-          </div>
+  <svg
+    viewBox="0 0 400 210"
+    role="img"
+    :aria-label="'Sales in ' + period"
+  >
+    <defs>
+      <linearGradient
+        id="qb-sales-fill"
+        x1="0"
+        x2="0"
+        y1="0"
+        y2="1"
+      >
+        <stop
+          stop-color="#b6b6b6"
+          stop-opacity=".32"
+        />
+        <stop
+          offset="1"
+          stop-color="#b6b6b6"
+          stop-opacity=".04"
+        />
+      </linearGradient>
+    </defs>
+
+    <g v-for="i in 5" :key="i">
+      <line
+        x1="44"
+        :y1="176 - (i - 1) * 37.5"
+        x2="370"
+        :y2="176 - (i - 1) * 37.5"
+        stroke="#383838"
+      />
+
+      <text
+        x="37"
+        :y="180 - (i - 1) * 37.5"
+        text-anchor="end"
+      >
+        {{
+          Math.round(chartMax * (i - 1) / 4)
+            .toLocaleString('en-IN')
+        }}
+      </text>
+    </g>
+
+    <path
+      :d="area"
+      fill="url(#qb-sales-fill)"
+    />
+
+    <path
+      :key="period"
+      class="sales-line"
+      :d="line"
+      fill="none"
+      stroke="#f3f3f3"
+      stroke-width="2.5"
+      stroke-linejoin="round"
+    />
+
+    <g v-for="(p, i) in points" :key="i">
+      <circle
+        :cx="p.x"
+        :cy="p.y"
+        r="4"
+        fill="#fafafa"
+      />
+
+      <text
+        v-if="points.length <= 7 || i % 2 === 0"
+        :x="p.x"
+        y="197"
+        text-anchor="middle"
+      >
+        {{ chartLabels[i] }}
+      </text>
+    </g>
+  </svg>
+
+  <div class="chart-targets">
+    <button
+      v-for="(v, i) in values"
+      :key="i"
+      type="button"
+      :aria-label="chartLabels[i] + ': ' + currency(v)"
+      @mouseenter="selectedPoint = i"
+      @mouseleave="selectedPoint = null"
+      @focus="selectedPoint = i"
+      @blur="selectedPoint = null"
+      @click="selectedPoint = i"
+    ></button>
+  </div>
+
+  <div
+    v-if="selectedPoint !== null"
+    class="chart-tip"
+  >
+    {{ chartLabels[selectedPoint] }}
+    ·
+    {{ currency(values[selectedPoint] ?? 0) }}
+  </div>
+</div>
         </section>
       </div>
       <RestaurantOrdersPanel
