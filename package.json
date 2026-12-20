@@ -10,7 +10,8 @@
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "type-check:tests": "vue-tsc --noEmit --project tsconfig.test.json"
   },
   "dependencies": {
     "pinia": "^4.1.0",

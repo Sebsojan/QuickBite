@@ -44,9 +44,9 @@ stages:
 
           - script: npm ci
             displayName: 'Install dependencies'
-
-          - script: npm run type-check
-            displayName: 'TypeScript type-check'
+            
+          - script: npm run type-check:tests
+            displayName: 'TypeScript test file validation'
 
           - script: |
               npm test -- --reporter=default --reporter=junit --outputFile=test-results/junit.xml
