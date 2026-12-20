@@ -7,7 +7,7 @@ const cart = useCartStore()
 <template>
   <main class="cart-page">
     <header>
-      <RouterLink to="/" class="back-link">? Continue shopping</RouterLink>
+      <RouterLink to="/" class="back-link">← Continue shopping</RouterLink>
       <h1>Your Shopping Cart</h1>
     </header>
 
@@ -28,7 +28,7 @@ const cart = useCartStore()
 
           <div class="item-details">
             <h3>{{ item.menuItem.name }}</h3>
-            <p>?{{ item.menuItem.price }} per item</p>
+            <p>₹{{ item.menuItem.price }} per item</p>
 
             <div class="quantity-controls">
               <button @click="cart.updateQuantity(item.menuItem.id, item.quantity - 1)">-</button>
@@ -38,7 +38,7 @@ const cart = useCartStore()
           </div>
 
           <div class="item-total">
-            <strong>?{{ item.menuItem.price * item.quantity }}</strong>
+            <strong>₹{{ item.menuItem.price * item.quantity }}</strong>
             <button class="remove-button" @click="cart.removeItem(item.menuItem.id)">
               Remove
             </button>
@@ -51,19 +51,19 @@ const cart = useCartStore()
 
         <div class="summary-row">
           <span>Items ({{ cart.itemCount }})</span>
-          <span>?{{ cart.subtotal }}</span>
+          <span>₹{{ cart.subtotal }}</span>
         </div>
 
         <div class="summary-row">
           <span>Delivery fee</span>
-          <span>?{{ cart.deliveryFee }}</span>
+          <span>₹{{ cart.deliveryFee }}</span>
         </div>
 
         <hr />
 
         <div class="summary-row total">
           <strong>Total</strong>
-          <strong>?{{ cart.total }}</strong>
+          <strong>₹{{ cart.total }}</strong>
         </div>
 
         <RouterLink to="/checkout" class="checkout-button">
