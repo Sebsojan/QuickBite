@@ -4,6 +4,7 @@ import { computed, reactive, ref } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import QuickBiteLogo from '../../components/common/QuickBiteLogo.vue'
 import RestaurantProfileOverview from '../../components/restaurant/RestaurantProfileOverview.vue'
+import { showNotification } from '../../utils/notifications'
 
 import {
   validPinCode,
@@ -39,7 +40,6 @@ const sections = [
 
 const activeSection = ref(0)
 const cuisineSearch = ref('')
-const message = ref('')
 const error = ref('')
 
 const identity = reactive({
@@ -190,7 +190,6 @@ function selectSection(index: number) {
 function startEditing() {
   restoreDraft()
   editing.value = true
-  message.value = ''
   error.value = ''
 }
 
@@ -198,7 +197,12 @@ function cancelEditing() {
   restoreDraft()
   editing.value = false
   error.value = ''
-  message.value = 'Changes discarded.'
+
+  showNotification({
+    type: 'info',
+    title: 'Changes discarded',
+    message: 'Your saved profile remains unchanged.',
+  })
 }
 
 async function save() {
@@ -229,10 +233,22 @@ async function save() {
   error.value = ''
 
   if (isOnboarding) {
-    await router.replace({ name: 'restaurant-dashboard' })
-  } else {
-    message.value = 'Restaurant profile updated successfully.'
-  }
+  await router.replace({
+    name: 'restaurant-dashboard',
+  })
+
+  showNotification({
+    type: 'success',
+    title: 'Restaurant profile completed',
+    message: 'Your restaurant dashboard is ready.',
+  })
+} else {
+  showNotification({
+    type: 'success',
+    title: 'Profile updated',
+    message: 'Your restaurant information has been saved.',
+  })
+}
 }
 
 const hasUnsavedChanges = computed(() => {
@@ -263,7 +279,6 @@ onBeforeRouteLeave(() => {
     :restaurant-name="session.restaurant?.name ?? identity.name"
     :owner="session.restaurant?.owner ?? identity.owner"
     :email="identity.email"
-    :message="message"
     @edit="startEditing"
   />
 
@@ -567,11 +582,6 @@ onBeforeRouteLeave(() => {
         <p v-if="error" class="field-error" role="alert">
           {{ error }}
         </p>
-
-        <p v-if="message" class="success-message" role="status">
-          {{ message }}
-        </p>
-
         <footer v-if="editing" class="form-footer">
 
           <template v-if="!hasCompletedProfile">
