@@ -11,6 +11,9 @@ import OrderHistoryView from '../views/customer/OrderHistoryView.vue'
 import { useRestaurantSession, validateProfile } from '../stores/restaurantSession'
 import HomeView from '../views/HomeView.vue'
 
+// Admin module
+import { useAdminSession } from '../stores/adminSession'
+
 const restaurantAuthView = () =>
   import('../views/restaurant/RestaurantAuthView.vue')
 
@@ -102,6 +105,28 @@ const router = createRouter({
         ) {
           return { name: 'restaurant-profile' }
         }
+      },
+    },
+
+    // Admin routes
+    {
+      path: '/admin',
+      redirect: '/admin/login',
+    },
+    {
+      path: '/admin/login',
+      name: 'admin-login',
+      component: () => import('../views/admin/AdminLoginView.vue'),
+      beforeEnter: () => {
+        if (useAdminSession().active) return '/admin/dashboard'
+      },
+    },
+    {
+      path: '/admin/dashboard',
+      name: 'admin-dashboard',
+      component: () => import('../views/admin/AdminDashboardView.vue'),
+      beforeEnter: () => {
+        if (!useAdminSession().active) return '/admin/login'
       },
     },
   ],
