@@ -1,7 +1,12 @@
 ﻿<script setup lang="ts">
 import { useOrdersStore } from '../../stores/orders'
 
-const orders = useOrdersStore()
+const trackingSteps = [
+  'Confirmed',
+  'Preparing',
+  'Out for Delivery',
+  'Delivered',
+]
 
 function formatDate(date: string) {
   return new Date(date).toLocaleString('en-IN')
@@ -44,16 +49,16 @@ function formatDate(date: string) {
           </RouterLink>
         </div>
 
-        <div class="tracking">
-          <span
-            v-for="step in ['Confirmed', 'Preparing', 'Out for Delivery', 'Delivered']"
-            :key="step"
-            class="tracking-step"
-            :class="{ completed: ['Confirmed'].includes(step) || order.status === step }"
-          >
-            {{ step }}
-          </span>
-        </div>
+        <div v-if="order.status !== 'Cancelled'" class="tracking">
+  <span
+    v-for="(step, index) in trackingSteps"
+    :key="step"
+    class="tracking-step"
+    :class="{ completed: index <= trackingSteps.indexOf(order.status) }"
+  >
+    {{ step }}
+  </span>
+</div>
       </article>
     </section>
   </main>
