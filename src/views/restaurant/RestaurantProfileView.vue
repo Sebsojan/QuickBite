@@ -3,6 +3,7 @@ import BusinessTimePicker from '../../components/common/BusinessTimePicker.vue'
 import { computed, reactive, ref } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import QuickBiteLogo from '../../components/common/QuickBiteLogo.vue'
+import RestaurantProfileOverview from '../../components/restaurant/RestaurantProfileOverview.vue'
 
 import {
   validPinCode,
@@ -256,7 +257,17 @@ onBeforeRouteLeave(() => {
 </script>
 
 <template>
-  <main class="profile-page">
+  <RestaurantProfileOverview
+    v-if="hasCompletedProfile && !editing"
+    :profile="session.restaurant?.profile ?? draft"
+    :restaurant-name="session.restaurant?.name ?? identity.name"
+    :owner="session.restaurant?.owner ?? identity.owner"
+    :email="identity.email"
+    :message="message"
+    @edit="startEditing"
+  />
+
+  <main v-else class="profile-page">
     <div class="workspace">
 
       <header class="topbar">

@@ -8,7 +8,7 @@ import OrderConfirmationView from '../views/customer/OrderConfirmationView.vue'
 import OrderHistoryView from '../views/customer/OrderHistoryView.vue'
 
 // Restaurant module
-import { useRestaurantSession } from '../stores/restaurantSession'
+import { useRestaurantSession, validateProfile } from '../stores/restaurantSession'
 import HomeView from '../views/HomeView.vue'
 
 const restaurantAuthView = () =>
@@ -75,8 +75,11 @@ const router = createRouter({
       component: () =>
         import('../views/restaurant/RestaurantProfileView.vue'),
       beforeEnter: () => {
-        if (!useRestaurantSession().restaurant)
+        const { restaurant } = useRestaurantSession()
+
+        if (!restaurant?.approved) {
           return { name: 'restaurant-login' }
+        }
       },
     },
     {
@@ -87,11 +90,18 @@ const router = createRouter({
       beforeEnter: () => {
         const { restaurant } = useRestaurantSession()
 
-        if (!restaurant)
+        if (!restaurant?.approved) {
           return { name: 'restaurant-login' }
+        }
 
-        if (!restaurant.profile)
+        if (
+          !restaurant.profile ||
+          !Object.values(
+            validateProfile(restaurant, restaurant.profile),
+          ).every(Boolean)
+        ) {
           return { name: 'restaurant-profile' }
+        }
       },
     },
   ],
