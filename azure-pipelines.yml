@@ -44,7 +44,10 @@ stages:
 
           - script: npm ci
             displayName: 'Install dependencies'
-            
+
+          - script: npm run type-check
+            displayName: 'TypeScript application validation'
+
           - script: npm run type-check:tests
             displayName: 'TypeScript test file validation'
 
