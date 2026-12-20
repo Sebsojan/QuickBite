@@ -1,5 +1,7 @@
 ﻿<script setup lang="ts">
 import { useOrdersStore } from '../../stores/orders'
+   
+const orders = useOrdersStore()
 
 const trackingSteps = [
   'Confirmed',
