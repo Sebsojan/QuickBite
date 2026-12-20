@@ -31,7 +31,7 @@ function addToCart(item: (typeof mockMenuItems)[number]) {
       </div>
 
       <RouterLink to="/cart" class="cart-button">
-        ?? Cart ({{ cart.itemCount }})
+        🛒 Cart ({{ cart.itemCount }})
       </RouterLink>
     </header>
 
@@ -55,7 +55,7 @@ function addToCart(item: (typeof mockMenuItems)[number]) {
           <div>
             <h3>{{ restaurant.name }}</h3>
             <p>{{ restaurant.cuisine }}</p>
-            <span>? {{ restaurant.rating }} · {{ restaurant.deliveryTime }}</span>
+            <span>★ {{ restaurant.rating }} · {{ restaurant.deliveryTime }}</span>
           </div>
         </button>
       </div>
@@ -74,7 +74,7 @@ function addToCart(item: (typeof mockMenuItems)[number]) {
             <p>{{ item.description }}</p>
 
             <div class="menu-footer">
-              <strong>?{{ item.price }}</strong>
+              <strong>₹{{ item.price }}</strong>
               <button
                 :disabled="!item.isAvailable"
                 @click="addToCart(item)"
