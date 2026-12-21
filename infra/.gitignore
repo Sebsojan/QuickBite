@@ -1,0 +1,8 @@
+/bin/
+/node_modules/
+
+# Local Pulumi configuration and state
+Pulumi.dev.yaml
+.pulumi/
+.env
+.env.*
