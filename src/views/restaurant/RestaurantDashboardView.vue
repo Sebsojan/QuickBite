@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RestaurantMenuManagement from '../../components/restaurant/RestaurantMenuManagement.vue'
 import QuickBiteLogo from '../../components/common/QuickBiteLogo.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -537,6 +538,10 @@ onUnmounted(() => {
         @advance="(order, minutes) => advanceOrder(order, minutes, false)"
         @decline="(order, declineReason) => declineOrder(order, declineReason, false)"
       />
+      <RestaurantMenuManagement
+  v-else-if="page === 'Menu Management'"
+  :now="now"
+/>
       <RestaurantSettings v-else-if="page === 'Settings'" />
 
       <section v-else class="card planned"><Icon :name="nav.find(n=>n.name===page)?.icon||'grid'" :size="36"/><h2>{{ page }}</h2><p>This screen will be developed separately. The Overview is ready to explore.</p><button class="primary" @click="selectPage('Overview')">Back to Overview</button></section>
