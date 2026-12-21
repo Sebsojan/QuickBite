@@ -48,6 +48,7 @@ export type RestaurantProfile = {
 type RestaurantAccount = {
   phone?: string
 applicationStatus?: 'draft' | 'pending' | 'approved' | 'rejected'
+rejectionReason?: string
 documents?: Record<string, string>
 submittedAt?: string
 applicationReference?: string
@@ -448,6 +449,14 @@ function changePassword(
 
   return 'success'
 }
+const submittedApplications = computed(() =>
+  accounts.value.filter(
+    (account) =>
+      account.applicationReference &&
+      account.submittedAt &&
+      account.applicationStatus !== 'draft'
+  )
+)
 function submitApplication(documents: Record<string, string>) {
   const account = restaurant.value
 
@@ -475,8 +484,47 @@ function submitApplication(documents: Record<string, string>) {
   account.applicationStatus = 'pending'
   account.approved = false
   account.submittedAt = new Date().toISOString()
-  account.applicationReference =
-    `QB-R-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
+  account.applicationReference ??=
+  `QB-R-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
+
+account.rejectionReason = ''
+
+  return true
+}
+function reviewApplication(
+  reference: string,
+  decision: 'approved' | 'rejected',
+  reason = '',
+) {
+  const account = accounts.value.find(
+    (item) => item.applicationReference === reference
+  )
+
+  if (!account || account.applicationStatus !== 'pending') {
+    return false
+  }
+
+  if (decision === 'rejected' && !reason.trim()) {
+    return false
+  }
+
+  account.applicationStatus = decision
+  account.approved = decision === 'approved'
+
+  account.rejectionReason =
+    decision === 'rejected' ? reason.trim() : ''
+
+  return true
+}
+function startCorrection() {
+  const account = restaurant.value
+
+  if (!account || account.applicationStatus !== 'rejected') {
+    return false
+  }
+
+  account.applicationStatus = 'draft'
+  account.approved = false
 
   return true
 }
@@ -496,6 +544,9 @@ function submitApplication(documents: Record<string, string>) {
   orderSoundEnabled,
 setOrderSoundEnabled,
 changePassword,
+submittedApplications,
+reviewApplication,
+startCorrection,
 }
   },
 )

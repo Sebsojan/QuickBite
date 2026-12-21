@@ -32,7 +32,11 @@ async function signOut() {
   session.signOut()
   await router.replace({ name: 'restaurant-login' })
 }
-
+async function correctApplication() {
+  if (session.startCorrection()) {
+    await router.replace({ name: 'restaurant-profile' })
+  }
+}
 async function refreshStatus() {
   if (account.value?.approved) {
     await router.replace({ name: 'restaurant-dashboard' })
@@ -96,6 +100,11 @@ async function refreshStatus() {
               : 'Your restaurant details and verification documents are awaiting review. Your dashboard will be available once approved.'
         }}
       </p>
+      <div v-if="status === 'rejected'" class="rejection-reason">
+  <strong>Reason for rejection</strong>
+
+  <p>{{ account?.rejectionReason || 'No reason provided.' }}</p>
+</div>
 
       <div class="application-info">
         <div>
@@ -114,9 +123,21 @@ async function refreshStatus() {
           {{ showDetails ? 'Hide details' : 'View submitted details' }}
         </button>
 
-        <button class="secondary" @click="refreshStatus">
-          {{ status === 'approved' ? 'Open dashboard' : 'Refresh status' }}
-        </button>
+        <button
+  v-if="status === 'rejected'"
+  class="secondary"
+  @click="correctApplication"
+>
+  Correct application
+</button>
+
+<button
+  v-else
+  class="secondary"
+  @click="refreshStatus"
+>
+  {{ status === 'approved' ? 'Open dashboard' : 'Refresh status' }}
+</button>
       </div>
 
       <section v-if="showDetails" class="details">
@@ -285,5 +306,19 @@ font: inherit;
   .header-actions span {
     display: none;
   }
+}
+.rejection-reason {
+  padding: 20px;
+  margin: 24px 0;
+  text-align: left;
+  border: 1px solid #71303e;
+  border-radius: 10px;
+  background: #30191e;
+  color: #ff9aaa;
+}
+
+.rejection-reason p {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
 }
 </style>

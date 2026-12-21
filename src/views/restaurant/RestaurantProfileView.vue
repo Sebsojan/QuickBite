@@ -636,8 +636,12 @@ onBeforeRouteLeave(() => {
             </button>
 
             <button type="submit" class="primary" :disabled="!canSave">
-              Save changes
-            </button>
+  {{
+    session.restaurant?.applicationStatus === 'draft'
+      ? 'Save & continue to documents'
+      : 'Save changes'
+  }}
+</button>
           </div>
 
         </footer>

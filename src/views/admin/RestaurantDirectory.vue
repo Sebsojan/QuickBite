@@ -2,6 +2,7 @@
 import { computed, ref, watch, nextTick, onMounted } from 'vue'
 import { restaurants, status } from './restaurants'
 import Icon from '../../components/admin/AdminIcon.vue'
+import { useRestaurantSession } from '../../stores/restaurantSession'
 const props = defineProps<{
   focusId: string
   decisions: Record<string, string>
@@ -10,9 +11,35 @@ const props = defineProps<{
 const emit = defineEmits<{
   change: [id: string, state: string, reason: string]
 }>()
-const data = computed(() =>
-  restaurants.map((r) => ({ ...r, state: status(r, props.decisions) })),
-)
+const restaurantSession = useRestaurantSession()
+
+const data = computed(() => [
+  ...restaurantSession.submittedApplications.map((account) => ({
+    id: account.applicationReference!,
+    name: account.name,
+    city: account.profile?.city ?? '',
+    owner: account.owner,
+    email: account.email,
+    cuisine: account.profile?.cuisine ?? '',
+    initial: 'Pending',
+    state: account.approved
+      ? 'Active'
+      : account.applicationStatus === 'rejected'
+        ? 'Rejected'
+        : 'Pending',
+    photo: {
+      backgroundImage: 'none',
+      backgroundColor: '#262626',
+    },
+    isSubmitted: true,
+  })),
+
+  ...restaurants.map((r) => ({
+    ...r,
+    state: status(r, props.decisions),
+    isSubmitted: false,
+  })),
+])
 const filter = ref('All'),
   search = ref(''),
   start = ref(0)
@@ -36,6 +63,11 @@ const rows = computed(() => results.value.slice(start.value, start.value + 7))
 const mobile = () => window.matchMedia('(max-width: 900px)').matches
 const id = ref(props.focusId || (mobile() ? '' : restaurants[0]!.id))
 const current = computed(() => data.value.find((r) => r.id === id.value))
+const currentApplication = computed(() =>
+  restaurantSession.submittedApplications.find(
+    (account) => account.applicationReference === id.value
+  )
+)
 const panel = ref<HTMLElement>(),
   list = ref<HTMLElement>()
 function open(value: string) {
@@ -85,6 +117,25 @@ function confirm() {
     (needsReason.value && !reason.value.trim())
   )
     return
+    if (current.value.isSubmitted) {
+  const decision =
+    action.value === 'Approve'
+      ? 'approved'
+      : action.value === 'Reject'
+        ? 'rejected'
+        : null
+
+  if (
+    !decision ||
+    !restaurantSession.reviewApplication(
+  id.value,
+  decision,
+  reason.value.trim(),
+)
+  ) {
+    return
+  }
+}
   emit('change', id.value, states[action.value]!, reason.value.trim())
   dialog.value?.close()
   if (filter.value !== 'All') filter.value = 'All'
@@ -221,7 +272,11 @@ function confirm() {
               : 'Incomplete registration')
         }}
       </p>
-      <div class="actions" v-if="current.state !== 'Rejected'">
+      <div
+  class="actions"
+  v-if="current.state !== 'Rejected' &&
+    (!current.isSubmitted || current.state === 'Pending')"
+>
         <button
           v-if="current.state === 'Pending'"
           @click="promptAction('Reject')"
@@ -258,15 +313,32 @@ function confirm() {
         </div>
         <p>{{ current.name }} · {{ current.id }}</p>
         <div v-if="doc" class="sample">
-          <strong>Sample document · Demo only</strong>
-          <p>
-            {{ doc }} · {{ doc === 'Food licence' ? 'FL' : 'BR' }}-{{
-              current.id
-            }}
-          </p>
-          {{ current.owner }} · {{ current.city }}
-          <p>Simulated verification passed</p>
-        </div>
+  <template v-if="currentApplication">
+    <strong>{{ doc }}</strong>
+
+    <p>
+      {{
+        doc === 'Food licence'
+          ? currentApplication.documents?.foodLicence
+          : currentApplication.documents?.businessRegistration
+      }}
+    </p>
+
+    <p>Mock document submission. File preview is not available.</p>
+  </template>
+
+  <template v-else>
+    <strong>Sample document · Demo only</strong>
+
+    <p>
+      {{ doc }} · {{ doc === 'Food licence' ? 'FL' : 'BR' }}-{{ current.id }}
+    </p>
+
+    {{ current.owner }} · {{ current.city }}
+
+    <p>Simulated verification passed</p>
+  </template>
+</div>
         <form v-else @submit.prevent="confirm">
           <label v-if="needsReason"
             >Reason (required)<textarea
