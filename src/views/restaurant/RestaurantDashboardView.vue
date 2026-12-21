@@ -574,6 +574,17 @@ onUnmounted(() => {
       <div v-if="page==='Overview'||page==='Sales & Analytics'" class="lower-grid" :class="{'single':page!=='Overview'}">
         <section v-if="page==='Overview'" class="card orders-card">
           <h2>Recent Orders</h2>
+          
+<button
+  v-if="session.restaurant?.email === 'ready@example.com'"
+  type="button"
+  class="primary"
+  style="margin-top: 12px;"
+  :disabled="!isOpen"
+  @click="orderStore.simulateIncomingOrder()"
+>
+  Simulate Incoming Order
+</button>
           <div class="filters" role="group" aria-label="Order filters">
             <button v-for="f in filters" :key="f" :aria-pressed="filter===f" @click="setFilter(f)">{{ f }} <span>{{ count(f) }}</span></button>
           </div>

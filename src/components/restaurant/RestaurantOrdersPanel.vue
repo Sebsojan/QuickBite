@@ -96,7 +96,15 @@ function confirmDecline(order: Order) {
           <button v-for="order in activeOrders" :key="order.id" class="queue-order" :class="{ selected: selected?.id === order.id }"
             :aria-label="'View order QB' + order.id" :aria-pressed="selected?.id === order.id" @click="select(order)">
             <div class="queue-top"><strong>#QB{{ order.id }}</strong><span class="order-status" :class="statusClass(order.status)">{{ order.status }}</span></div>
-            <div class="queue-dish"><img :src="order.photo" alt="" /><div><strong>{{ order.dish }}</strong><small>{{ order.customerName }} · {{ order.quantity }} {{ order.quantity === 1 ? 'item' : 'items' }}{{ order.quantity }} items</small></div></div>
+            <div class="queue-dish">
+  <img :src="order.photo" alt="" />
+  <div>
+    <strong>{{ order.dish }}</strong>
+    <small>
+      {{ order.customerName }} · {{ order.quantity }} {{ order.quantity === 1 ? 'item' : 'items' }}
+    </small>
+  </div>
+</div>
             <div class="queue-bottom"><span>{{ time(order.received) }}</span><span v-if="order.status === 'New'" class="queue-timer">{{ duration(remaining(order)) }} left</span><strong>{{ currency(order.amount) }}</strong></div>
           </button>
         </div>

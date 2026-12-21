@@ -1,0 +1,333 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAdminSession } from '../../stores/adminSession'
+import Icon from '../../components/admin/AdminIcon.vue'
+import TrendChart from '../../components/admin/TrendChart.vue'
+import { applications, orders, days, nav, money, type Page } from './adminDemo'
+import Directory from './RestaurantDirectory.vue'
+import { restaurants, status } from './restaurants'
+const focusId = ref('')
+const session = useAdminSession(),
+  router = useRouter()
+const page = ref<Page>('Overview'),
+  drawer = ref(false),
+  range = ref(7),
+  query = ref(''),
+  offset = ref(0)
+const overview = computed(() => page.value === 'Overview')
+const period = computed(() => days.slice(-range.value))
+const key = 'quickbite.demo.reviews'
+const decisions = ref<Record<string, string>>(
+  JSON.parse(localStorage.getItem(key) ?? '{}'),
+)
+const notes = ref<Record<string, string>>(
+  JSON.parse(localStorage.getItem(key + '.notes') ?? '{}'),
+)
+function updateRestaurant(id: string, state: string, reason: string) {
+  decisions.value[id] = state
+  notes.value[id] = reason
+  localStorage.setItem(key, JSON.stringify(decisions.value))
+  localStorage.setItem(key + '.notes', JSON.stringify(notes.value))
+}
+const pending = computed(() =>
+  applications.filter((a) => !decisions.value[a.id]),
+)
+const entries = computed(() =>
+  overview.value
+    ? pending.value.slice(0, 3)
+    : applications.filter((a) => a.kind === page.value),
+)
+const cards = computed(() => [
+  [
+    'ShoppingBag',
+    'Total orders',
+    period.value.reduce((s, d) => s + d.count, 0).toLocaleString('en-IN'),
+  ],
+  [
+    'IndianRupee',
+    'Revenue',
+    money(period.value.reduce((s, d) => s + d.amount, 0)),
+  ],
+  [
+    'Store',
+    'Active restaurants',
+    String(
+      restaurants.filter((r) => status(r, decisions.value) === 'Active').length,
+    ),
+  ],
+  ['Bike', 'Active riders', '72'],
+])
+const selected = ref<(typeof applications)[number]>()
+const modal = ref<HTMLDialogElement>()
+function review(a: (typeof applications)[number]) {
+  if (a.kind === 'Restaurants') {
+    go('Restaurants')
+    focusId.value = a.id
+    return
+  }
+  selected.value = a
+  modal.value?.showModal()
+}
+function decide(state: string) {
+  if (!selected.value) return
+  decisions.value[selected.value.id] = state
+  localStorage.setItem(key, JSON.stringify(decisions.value))
+  modal.value?.close()
+}
+function go(p: Page) {
+  focusId.value = ''
+  page.value = p
+  drawer.value = false
+  query.value = ''
+  offset.value = 0
+  window.scrollTo(0, 0)
+}
+watch(query, () => (offset.value = 0))
+const results = computed(() =>
+  query.value.trim()
+    ? orders.filter((o) =>
+        [o.id, o.customer, o.restaurant, o.status]
+          .join(' ')
+          .toLowerCase()
+          .includes(query.value.trim().toLowerCase().replace(/^#/, '')),
+      )
+    : orders,
+)
+function resetReviews() {
+  decisions.value = {}
+  notes.value = {}
+  localStorage.removeItem(key + '.notes')
+  localStorage.removeItem(key)
+}
+function logout() {
+  session.logout()
+  router.replace('/admin/login')
+}
+</script>
+<template>
+  <div class="admin" @keydown.esc="drawer = false">
+    <button
+      v-if="drawer"
+      class="shade"
+      aria-label="Close navigation"
+      @click="drawer = false"
+    ></button>
+    <aside :class="{ open: drawer }">
+      <div class="brand">
+        <img src="../../assets/admin/logo.webp" alt="QuickBite" /><img
+          src="../../assets/admin/logo.webp"
+          alt=""
+        />
+      </div>
+      <div class="portal">Administrator portal</div>
+      <nav>
+        <button
+          v-for="(icon, p) in nav"
+          :key="p"
+          :aria-current="page === p ? 'page' : undefined"
+          @click="go(p)"
+        >
+          <Icon :name="icon" />{{ p }}
+        </button>
+      </nav>
+      <div class="account">
+        <strong>AQ</strong>
+        <div>Admin QuickBite<small>System administrator</small></div>
+      </div>
+      <button class="exit" @click="logout">
+        <Icon name="LogOut" />Sign out
+      </button>
+    </aside>
+    <main>
+      <header>
+        <button
+          class="menu"
+          aria-label="Open navigation"
+          @click="drawer = true"
+        >
+          <Icon name="Menu" />
+        </button>
+        <h1>{{ overview ? 'Operations Command Center' : page }}</h1>
+        <span class="demo">Demo data</span>
+      </header>
+      <template v-if="overview || page === 'Analytics'">
+        <div class="cards">
+          <article v-for="[icon, label, value] in cards" :key="label">
+            <i><Icon :name="icon!" /></i>
+            <div>
+              {{ label }}<strong>{{ value }}</strong>
+            </div>
+          </article>
+        </div>
+      </template>
+      <Directory
+        v-if="page === 'Restaurants'"
+        :focus-id="focusId"
+        :decisions="decisions"
+        :notes="notes"
+        @change="updateRestaurant"
+      />
+      <div class="panels" :class="{ split: overview }">
+        <section v-if="overview || page === 'Analytics'">
+          <div class="line">
+            <div>
+              <h2>Orders trend</h2>
+              <small>Daily orders on QuickBite</small>
+            </div>
+            <div class="ranges">
+              <button
+                v-for="d in [7, 30, 90]"
+                :key="d"
+                :aria-pressed="range === d"
+                @click="range = d"
+              >
+                {{ d }} days
+              </button>
+            </div>
+          </div>
+          <TrendChart :values="period" :key="range" />
+        </section>
+        <section v-if="overview || page === 'Riders'">
+          <div class="line">
+            <h2>{{ overview ? 'Approval queue' : 'Registration requests' }}</h2>
+            <span class="demo"
+              >{{
+                overview
+                  ? pending.length
+                  : entries.filter((a) => !decisions[a.id]).length
+              }}
+              pending</span
+            >
+          </div>
+          <small v-if="overview">Requests awaiting review</small>
+          <div v-for="a in entries" :key="a.id" class="request">
+            <i
+              ><Icon :name="a.kind === 'Restaurants' ? 'Utensils' : 'Bike'"
+            /></i>
+            <div class="name">
+              {{ a.name
+              }}<small>{{
+                a.kind === 'Restaurants'
+                  ? 'Restaurant registration'
+                  : 'Rider onboarding'
+              }}</small>
+            </div>
+            <span class="pill" :class="decisions[a.id]">{{
+              decisions[a.id] || 'Pending'
+            }}</span>
+            <button class="red" @click="review(a)">
+              {{ decisions[a.id] ? 'View' : 'Review' }}
+            </button>
+          </div>
+          <p v-if="!entries.length">All requests reviewed.</p>
+        </section>
+      </div>
+      <section v-if="overview || page === 'Orders'" class="orders">
+        <div class="line">
+          <h2>{{ overview ? 'Recent orders' : 'Order history' }}</h2>
+          <button v-if="overview" class="outline" @click="go('Orders')">
+            View all orders <Icon name="ArrowRight" />
+          </button>
+          <input
+            v-else
+            v-model="query"
+            type="search"
+            aria-label="Search orders"
+            placeholder="Search orders or status"
+          />
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th
+                  v-for="h in [
+                    'Order ID',
+                    'Customer',
+                    'Restaurant',
+                    'Amount',
+                    'Status',
+                    'Placed at',
+                  ]"
+                  :key="h"
+                >
+                  {{ h }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="o in results.slice(offset, offset + (overview ? 5 : 10))"
+                :key="o.id"
+              >
+                <td>#{{ o.id }}</td>
+                <td>{{ o.customer }}</td>
+                <td>{{ o.restaurant }}</td>
+                <td>{{ money(o.amount) }}</td>
+                <td>
+                  <span class="pill" :class="o.status">{{ o.status }}</span>
+                </td>
+                <td>{{ o.time }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="!results.length">No matching orders.</p>
+        <div class="pager" v-else-if="!overview">
+          <button :disabled="!offset" @click="offset -= 10">Previous</button
+          >{{ offset + 1 }}–{{ Math.min(offset + 10, results.length) }} of
+          {{ results.length
+          }}<button
+            :disabled="offset + 10 >= results.length"
+            @click="offset += 10"
+          >
+            Next
+          </button>
+        </div>
+      </section>
+      <section v-if="page === 'Settings'">
+        <h2>Dashboard preferences</h2>
+        <p>Current reporting period</p>
+        <select v-model="range" aria-label="Reporting period">
+          <option v-for="d in [7, 30, 90]" :key="d" :value="d">
+            {{ d }} days
+          </option>
+        </select>
+        <p>Review decisions are saved in this browser.</p>
+        <button
+          class="outline"
+          :disabled="!Object.keys(decisions).length"
+          @click="resetReviews"
+        >
+          Reset demo approvals
+        </button>
+      </section>
+    </main>
+    <dialog ref="modal" aria-labelledby="request-title">
+      <template v-if="selected">
+        <div class="line">
+          <h2 id="request-title">{{ selected.name }}</h2>
+          <button aria-label="Close" @click="modal?.close()">
+            <Icon name="X" />
+          </button>
+        </div>
+        <p>
+          {{
+            selected.kind === 'Restaurants'
+              ? 'Restaurant registration'
+              : 'Rider onboarding'
+          }}
+          · {{ selected.id }}
+        </p>
+        <p>{{ selected.city }} · Submitted {{ selected.age }}h ago</p>
+        <p v-if="decisions[selected.id]">{{ decisions[selected.id] }}</p>
+        <div v-else class="actions">
+          <button class="outline" @click="decide('Rejected')">Reject</button
+          ><button class="red" @click="decide('Approved')">Approve</button>
+        </div>
+      </template>
+    </dialog>
+  </div>
+</template>
+<style scoped src="./dashboard.css"></style>
