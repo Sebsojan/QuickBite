@@ -1,26 +1,152 @@
 import { createRouter, createWebHistory } from 'vue-router'
-// 1. Add your new view imports at the top alongside existing imports
+
+// Customer module
+import CustomerMenuView from '../views/customer/CustomerMenuView.vue'
+import CartView from '../views/customer/CartView.vue'
+import CheckoutView from '../views/customer/CheckoutView.vue'
+import OrderConfirmationView from '../views/customer/OrderConfirmationView.vue'
+import OrderHistoryView from '../views/customer/OrderHistoryView.vue'
+
+// Restaurant module
+import { useRestaurantSession, validateProfile } from '../stores/restaurantSession'
+import HomeView from '../views/HomeView.vue'
+
+// Admin module
+import { useAdminSession } from '../stores/adminSession'
+
+// Rider module
 import RiderAuthView from '../views/rider/RiderAuthView.vue'
 import RiderDashboardView from '../views/rider/RiderDashboardView.vue'
 import { useRiderStore } from '../stores/rider'
 
+const restaurantAuthView = () =>
+  import('../views/restaurant/RestaurantAuthView.vue')
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [
-    // ... Keep all existing routes from your teammates here ...
 
-    // 2. Add your new routes inside the array (make sure the previous item ends with a comma)
-    { 
-      path: '/rider/login', 
-      name: 'RiderLogin', 
-      component: RiderAuthView 
+  routes: [
+    // Customer routes
+    {
+      path: '/',
+      name: 'customer-menu',
+      component: CustomerMenuView,
     },
-    { 
-      path: '/rider/dashboard', 
-      name: 'RiderDashboard', 
+    {
+      path: '/cart',
+      name: 'customer-cart',
+      component: CartView,
+    },
+    {
+      path: '/checkout',
+      name: 'customer-checkout',
+      component: CheckoutView,
+    },
+    {
+      path: '/order-confirmation/:id',
+      name: 'order-confirmation',
+      component: OrderConfirmationView,
+    },
+    {
+      path: '/orders',
+      name: 'customer-orders',
+      component: OrderHistoryView,
+    },
+
+    // Restaurant routes
+    {
+      path: '/restaurant',
+      name: 'home',
+      component: HomeView,
+    },
+    {
+      path: '/restaurant/login',
+      name: 'restaurant-login',
+      component: restaurantAuthView,
+      props: { mode: 'login' },
+    },
+    {
+      path: '/restaurant/register',
+      name: 'restaurant-register',
+      component: restaurantAuthView,
+      props: { mode: 'register' },
+    },
+    {
+      path: '/restaurant/forgot-password',
+      name: 'restaurant-forgot-password',
+      component: restaurantAuthView,
+      props: { mode: 'reset' },
+    },
+    {
+      path: '/restaurant/profile',
+      name: 'restaurant-profile',
+      component: () =>
+        import('../views/restaurant/RestaurantProfileView.vue'),
+      beforeEnter: () => {
+        const { restaurant } = useRestaurantSession()
+
+        if (!restaurant?.approved) {
+          return { name: 'restaurant-login' }
+        }
+      },
+    },
+    {
+      path: '/restaurant/dashboard',
+      name: 'restaurant-dashboard',
+      component: () =>
+        import('../views/restaurant/RestaurantDashboardView.vue'),
+      beforeEnter: () => {
+        const { restaurant } = useRestaurantSession()
+
+        if (!restaurant?.approved) {
+          return { name: 'restaurant-login' }
+        }
+
+        if (
+          !restaurant.profile ||
+          !Object.values(
+            validateProfile(restaurant, restaurant.profile),
+          ).every(Boolean)
+        ) {
+          return { name: 'restaurant-profile' }
+        }
+      },
+    },
+
+    // Admin routes
+    {
+      path: '/admin',
+      redirect: '/admin/login',
+    },
+    {
+      path: '/admin/login',
+      name: 'admin-login',
+      component: () => import('../views/admin/AdminLoginView.vue'),
+      beforeEnter: () => {
+        if (useAdminSession().active) return '/admin/dashboard'
+      },
+    },
+    {
+      path: '/admin/dashboard',
+      name: 'admin-dashboard',
+      component: () => import('../views/admin/AdminDashboardView.vue'),
+      beforeEnter: () => {
+        if (!useAdminSession().active) return '/admin/login'
+      },
+    },
+
+    // Rider routes
+    {
+      path: '/rider/login',
+      name: 'RiderLogin',
+      component: RiderAuthView,
+    },
+    {
+      path: '/rider/dashboard',
+      name: 'RiderDashboard',
       component: RiderDashboardView,
-      meta: { requiresRider: true }
-    }
+      meta: { requiresRider: true },
+    },
   ],
 })
 
