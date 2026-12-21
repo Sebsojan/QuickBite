@@ -1,7 +1,15 @@
+
 <script setup lang="ts">
 import { useCartStore } from '../../stores/cart'
 
 const cart = useCartStore()
+
+const formatPrice = (amount: number) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(amount)
 </script>
 
 <template>
@@ -28,7 +36,7 @@ const cart = useCartStore()
 
           <div class="item-details">
             <h3>{{ item.menuItem.name }}</h3>
-            <p>₹{{ item.menuItem.price }} per item</p>
+            <p>{{ formatPrice(item.menuItem.price) }} per item</p>
 
             <div class="quantity-controls">
               <button @click="cart.updateQuantity(item.menuItem.id, item.quantity - 1)">-</button>
@@ -38,7 +46,7 @@ const cart = useCartStore()
           </div>
 
           <div class="item-total">
-            <strong>₹{{ item.menuItem.price * item.quantity }}</strong>
+            <strong>{{ formatPrice(item.menuItem.price * item.quantity) }}</strong>
             <button class="remove-button" @click="cart.removeItem(item.menuItem.id)">
               Remove
             </button>
@@ -51,19 +59,19 @@ const cart = useCartStore()
 
         <div class="summary-row">
           <span>Items ({{ cart.itemCount }})</span>
-          <span>₹{{ cart.subtotal }}</span>
+          <span>{{ formatPrice(cart.subtotal) }}</span>
         </div>
 
         <div class="summary-row">
           <span>Delivery fee</span>
-          <span>₹{{ cart.deliveryFee }}</span>
+          <span>{{ formatPrice(cart.deliveryFee) }}</span>
         </div>
 
         <hr />
 
         <div class="summary-row total">
           <strong>Total</strong>
-          <strong>₹{{ cart.total }}</strong>
+          <strong>{{ formatPrice(cart.total) }}</strong>
         </div>
 
         <RouterLink to="/checkout" class="checkout-button">

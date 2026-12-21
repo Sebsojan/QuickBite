@@ -1,6 +1,7 @@
-﻿<script setup lang="ts">
+﻿
+<script setup lang="ts">
 import { useOrdersStore } from '../../stores/orders'
-   
+
 const orders = useOrdersStore()
 
 const trackingSteps = [
@@ -9,6 +10,11 @@ const trackingSteps = [
   'Out for Delivery',
   'Delivered',
 ]
+
+function isStepCompleted(stepIndex: number, status: string) {
+  const currentIndex = trackingSteps.indexOf(status)
+  return currentIndex !== -1 && stepIndex <= currentIndex
+}
 
 function formatDate(date: string) {
   return new Date(date).toLocaleString('en-IN')
@@ -29,7 +35,11 @@ function formatDate(date: string) {
     </section>
 
     <section v-else class="order-list">
-      <article v-for="order in orders.orders" :key="order.id" class="order-card">
+      <article
+        v-for="order in orders.orders"
+        :key="order.id"
+        class="order-card"
+      >
         <div class="order-header">
           <div>
             <h2>{{ order.id }}</h2>
@@ -39,7 +49,11 @@ function formatDate(date: string) {
           <span class="status">{{ order.status }}</span>
         </div>
 
-        <div v-for="item in order.items" :key="item.menuItem.id" class="order-item">
+        <div
+          v-for="item in order.items"
+          :key="item.menuItem.id"
+          class="order-item"
+        >
           <span>{{ item.menuItem.name }} × {{ item.quantity }}</span>
           <strong>₹{{ item.menuItem.price * item.quantity }}</strong>
         </div>
@@ -52,15 +66,17 @@ function formatDate(date: string) {
         </div>
 
         <div v-if="order.status !== 'Cancelled'" class="tracking">
-  <span
-    v-for="(step, index) in trackingSteps"
-    :key="step"
-    class="tracking-step"
-    :class="{ completed: index <= trackingSteps.indexOf(order.status) }"
-  >
-    {{ step }}
-  </span>
-</div>
+          <span
+            v-for="(step, index) in trackingSteps"
+            :key="step"
+            class="tracking-step"
+            :class="{
+              completed: isStepCompleted(index, order.status)
+            }"
+          >
+            {{ step }}
+          </span>
+        </div>
       </article>
     </section>
   </main>

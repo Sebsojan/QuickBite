@@ -1,3 +1,4 @@
+
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { mockMenuItems, mockRestaurants } from '../../data/mockData'
@@ -20,6 +21,13 @@ const filteredMenu = computed(() =>
 function addToCart(item: (typeof mockMenuItems)[number]) {
   cart.addItem(item)
 }
+
+const formatPrice = (amount: number) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(amount)
 </script>
 
 <template>
@@ -74,7 +82,7 @@ function addToCart(item: (typeof mockMenuItems)[number]) {
             <p>{{ item.description }}</p>
 
             <div class="menu-footer">
-              <strong>₹{{ item.price }}</strong>
+              <strong>{{ formatPrice(item.price) }}</strong>
               <button
                 :disabled="!item.isAvailable"
                 @click="addToCart(item)"
