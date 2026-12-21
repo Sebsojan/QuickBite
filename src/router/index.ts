@@ -78,13 +78,59 @@ const router = createRouter({
       component: () =>
         import('../views/restaurant/RestaurantProfileView.vue'),
       beforeEnter: () => {
-        const { restaurant } = useRestaurantSession()
+  const { restaurant } = useRestaurantSession()
 
-        if (!restaurant?.approved) {
-          return { name: 'restaurant-login' }
-        }
-      },
+  if (!restaurant) {
+    return { name: 'restaurant-login' }
+  }
+
+  if (
+    !restaurant.approved &&
+    restaurant.applicationStatus !== 'draft'
+  ) {
+    return { name: 'restaurant-login' }
+  }
+},
     },
+    {
+  path: '/restaurant/documents',
+  name: 'restaurant-documents',
+  component: () =>
+    import('../views/restaurant/RestaurantDocumentsView.vue'),
+  beforeEnter: () => {
+    const { restaurant } = useRestaurantSession()
+
+    if (!restaurant || restaurant.applicationStatus !== 'draft') {
+      return { name: 'restaurant-login' }
+    }
+
+    if (
+      !restaurant.profile ||
+      !Object.values(
+        validateProfile(restaurant, restaurant.profile),
+      ).every(Boolean)
+    ) {
+      return { name: 'restaurant-profile' }
+    }
+  },
+},
+{
+  path: '/restaurant/approval-status',
+  name: 'restaurant-approval-status',
+  component: () =>
+    import('../views/restaurant/RestaurantApprovalStatusView.vue'),
+  beforeEnter: () => {
+    const { restaurant } = useRestaurantSession()
+
+    if (!restaurant) {
+      return { name: 'restaurant-login' }
+    }
+
+    if (restaurant.applicationStatus === 'draft') {
+      return { name: 'restaurant-profile' }
+    }
+  },
+},
     {
       path: '/restaurant/dashboard',
       name: 'restaurant-dashboard',

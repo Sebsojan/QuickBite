@@ -5,6 +5,7 @@ import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import QuickBiteLogo from '../../components/common/QuickBiteLogo.vue'
 import RestaurantProfileOverview from '../../components/restaurant/RestaurantProfileOverview.vue'
 import { showNotification } from '../../utils/notifications'
+import RestaurantOnboardingSteps from '../../components/restaurant/RestaurantOnboardingSteps.vue'
 
 import {
   validPinCode,
@@ -69,6 +70,9 @@ function restoreDraft() {
       workingDays: [...(profile?.workingDays ?? [])],
     },
   )
+  if (!profile && account?.phone) {
+  draft.phone = account.phone
+}
 }
 
 restoreDraft()
@@ -84,7 +88,10 @@ const hasCompletedProfile = computed(() => {
   )
 })
 
-const editing = ref(!hasCompletedProfile.value)
+const editing = ref(
+  !hasCompletedProfile.value ||
+  session.restaurant?.applicationStatus === 'draft'
+)
 
 const validation = computed(() =>
   validateProfile(identity, draft),
@@ -230,9 +237,14 @@ async function save() {
   }
 
   editing.value = false
-  error.value = ''
+error.value = ''
 
-  if (isOnboarding) {
+if (session.restaurant?.applicationStatus === 'draft') {
+  await router.replace({ name: 'restaurant-documents' })
+  return
+}
+
+if (isOnboarding) {
   await router.replace({
     name: 'restaurant-dashboard',
   })
@@ -289,19 +301,31 @@ onBeforeRouteLeave(() => {
         <QuickBiteLogo theme="dark" />
 
         <div class="header-actions">
-          <span class="approved">
-            <span class="status-dot"></span>
-            Approved
-          </span>
+          <span
+  class="approved"
+  :class="{ 'draft-badge': !session.restaurant?.approved }"
+>
+  <span class="status-dot"></span>
+  {{ session.restaurant?.approved ? 'Approved' : 'Draft application' }}
+</span>
 
-          <button v-if="hasCompletedProfile" class="secondary small-button" type="button"
-            @click="router.push({ name: 'restaurant-dashboard' })">
-            Dashboard
-          </button>
+          <button
+  v-if="hasCompletedProfile && session.restaurant?.approved"
+  class="secondary small-button"
+  type="button"
+  @click="router.push({ name: 'restaurant-dashboard' })"
+>
+  Dashboard
+</button>
         </div>
       </header>
 
-      <div class="page-heading">
+<RestaurantOnboardingSteps
+  v-if="session.restaurant?.applicationStatus === 'draft'"
+  :step="2"
+/>
+
+<div class="page-heading">
         <div>
           <h1>
             {{ hasCompletedProfile
@@ -312,7 +336,9 @@ onBeforeRouteLeave(() => {
           <p>
             {{ hasCompletedProfile
               ? 'Manage your restaurant information.'
-              : 'Complete all three sections to access your dashboard.' }}
+              : session.restaurant?.applicationStatus === 'draft'
+  ? 'Complete all three sections to continue to verification documents.'
+  : 'Complete all three sections to access your dashboard.' }}
           </p>
         </div>
 
@@ -597,7 +623,9 @@ onBeforeRouteLeave(() => {
               </button>
 
               <button v-else type="submit" class="primary" :disabled="!canSave">
-                Save & open dashboard
+                {{ session.restaurant?.applicationStatus === 'draft'
+  ? 'Save & continue to documents'
+  : 'Save & open dashboard' }}
               </button>
             </div>
           </template>
@@ -1274,5 +1302,12 @@ label .required-marker {
     padding-top: 16px;
   }
 }
+.draft-badge {
+  background: #342710;
+  color: #ffb627;
+}
 
+.draft-badge .status-dot {
+  background: #ffb627;
+}
 </style>
