@@ -4,10 +4,12 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import restaurantPhoto from '../../assets/restaurant-sign-in.webp'
 import registrationPhoto from '../../assets/restaurant-registration.webp'
+import RestaurantOnboardingSteps from '../../components/restaurant/RestaurantOnboardingSteps.vue'
 import {
   restaurantDemoAccounts,
   restaurantDemoPassword,
   useRestaurantSession,
+  validPhone,
 } from '../../stores/restaurantSession'
 
 const props = defineProps<{ mode: 'login' | 'register' | 'reset' }>()
@@ -16,16 +18,20 @@ const router = useRouter()
 
 const labels = {
   login: { title: 'Restaurant sign in', description: 'Use your business email to access your restaurant workspace.' },
-  register: { title: 'Register your restaurant', description: 'Create a restaurant account for admin review.' },
+  register: {
+  title: 'Create your account',
+  description: 'Set up your restaurant partner account.',
+},
   reset: { title: 'Reset your password', description: 'Enter the business email you used to register.' },
 }
 
 const email = ref('')
 const password = ref('')
 const confirmation = ref('')
-const restaurantName = ref('')
+const phone = ref('')
 const owner = ref('')
 const showPassword = ref(false)
+const showConfirmationPassword = ref(false)
 const message = ref('')
 const submitted = ref(false)
 const heading = ref<HTMLElement>()
@@ -40,9 +46,10 @@ watch(() => props.mode, async (mode) => {
   if (mode !== 'reset') email.value = ''
   password.value = ''
   confirmation.value = ''
-  restaurantName.value = ''
+  phone.value = ''
   owner.value = ''
   showPassword.value = false
+  showConfirmationPassword.value = false
   passwordMismatch.value = false
   message.value = ''
   submitted.value = false
@@ -78,15 +85,26 @@ async function submit() {
       return
     }
 
-    if (!session.register(restaurantName.value.trim(), owner.value.trim(), email.value)) {
-      message.value = 'This email already has a restaurant account. Use the sign-in page.'
-      return
-    }
+    if (!validPhone(phone.value)) {
+  message.value = 'Enter a valid Indian phone number.'
+  return
+}
 
-    password.value = ''
-    confirmation.value = ''
-    await showConfirmation()
-    return
+if (!session.register(
+  owner.value.trim(),
+  email.value,
+  phone.value,
+  password.value,
+)) {
+  message.value = 'This email already has a restaurant account.'
+  return
+}
+
+password.value = ''
+confirmation.value = ''
+
+await router.replace({ name: 'restaurant-profile' })
+return
   }
 
   const result = session.signIn(email.value, password.value)
@@ -95,9 +113,9 @@ async function submit() {
     return
   }
   if (result === 'pending') {
-    message.value = 'Your registration is awaiting admin approval. You can sign in once it’s approved.'
-    return
-  }
+  await router.replace({ name: 'restaurant-approval-status' })
+  return
+}
 
   await router.replace({ name: result === 'profile' ? 'restaurant-profile' : 'restaurant-dashboard' })
 }
@@ -105,12 +123,22 @@ async function submit() {
 
 <template>
   <main class="auth" :class="{ registration: mode === 'register' }">
-    <div v-if="mode === 'register'" class="registration-bar">
-      <RouterLink class="brand" :to="{ name: 'home' }">
-        <QuickBiteLogo theme="dark" />
-      </RouterLink>
-      <RouterLink class="registration-sign-in" :to="{ name: 'restaurant-login' }">Sign in</RouterLink>
-    </div>
+    <div v-if="mode === 'register'" class="registration-top">
+  <div class="registration-bar">
+    <RouterLink class="brand" :to="{ name: 'home' }">
+      <QuickBiteLogo theme="dark" />
+    </RouterLink>
+
+    <RouterLink
+      class="registration-sign-in"
+      :to="{ name: 'restaurant-login' }"
+    >
+      Sign in
+    </RouterLink>
+  </div>
+
+  <RestaurantOnboardingSteps :step="1" />
+</div>
 
     <div class="auth-panel">
       <div class="auth-content">
@@ -137,16 +165,29 @@ async function submit() {
         <template v-else>
           <form @submit.prevent="submit" @input="message = ''">
             <div v-if="mode === 'register'" class="registration-names">
-              <label class="field">
-                Restaurant name
-                <input v-model="restaurantName" name="restaurant-name" autocomplete="organization" pattern=".*\S.*"
-                  required />
-              </label>
-              <label class="field">
-                Owner or manager name
-                <input v-model="owner" name="owner" autocomplete="name" pattern=".*\S.*" required />
-              </label>
-            </div>
+  <label class="field">
+    Owner or manager name
+    <input
+      v-model.trim="owner"
+      name="owner"
+      autocomplete="name"
+      pattern=".*\S.*"
+      required
+    />
+  </label>
+
+  <label class="field">
+    Phone number
+    <input
+      v-model.trim="phone"
+      type="tel"
+      name="phone"
+      autocomplete="tel"
+      placeholder="+91 98765 43210"
+      required
+    />
+  </label>
+</div>
 
             <label class="field">
               Business email
@@ -185,11 +226,42 @@ async function submit() {
               </div>
               <div v-if="mode === 'register'" class="field">
                 <label for="restaurant-confirmation">Confirm password</label>
-                <input id="restaurant-confirmation" ref="confirmationInput" v-model="confirmation"
-                  name="confirm-password" :type="showPassword ? 'text' : 'password'" autocomplete="new-password"
-                  :aria-invalid="passwordMismatch || undefined"
-                  :aria-describedby="passwordMismatch ? 'confirmation-error' : undefined" required
-                  @input="passwordMismatch = false" />
+                <div class="password-field">
+  <input
+    id="restaurant-confirmation"
+    ref="confirmationInput"
+    v-model="confirmation"
+    name="confirm-password"
+    :type="showConfirmationPassword ? 'text' : 'password'"
+    autocomplete="new-password"
+    :aria-invalid="passwordMismatch || undefined"
+    :aria-describedby="passwordMismatch ? 'confirmation-error' : undefined"
+    required
+    @input="passwordMismatch = false"
+  />
+
+  <button
+    type="button"
+    :aria-label="showConfirmationPassword ? 'Hide password' : 'Show password'"
+    @click="showConfirmationPassword = !showConfirmationPassword"
+  >
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.7"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+      <path v-if="showConfirmationPassword" d="M3 3l18 18" />
+    </svg>
+  </button>
+</div>
                 <span v-if="passwordMismatch" id="confirmation-error" class="field-error" role="alert">Passwords must
                   match.</span>
               </div>
@@ -199,7 +271,7 @@ async function submit() {
 
             <p v-if="message" class="form-message" role="alert">{{ message }}</p>
             <button class="primary" type="submit">
-              {{ mode === 'login' ? 'Sign in' : mode === 'register' ? 'Submit for approval' : 'Send reset link' }}
+              {{ mode === 'login' ? 'Sign in' : mode === 'register' ? 'Create account & continue' : 'Send reset link' }}
             </button>
           </form>
 
@@ -227,26 +299,12 @@ async function submit() {
       </div>
     </div>
 
-    <aside v-if="mode === 'register'" class="registration-guide" aria-labelledby="onboarding-heading">
-      <img :src="registrationPhoto" alt="" width="900" height="390" />
-      <div class="guide-content">
-        <h2 id="onboarding-heading">What happens next</h2>
-        <ol>
-          <li :aria-current="!submitted ? 'step' : undefined">
-            <strong>Submit your registration</strong>
-            <span>Send your account details for review.</span>
-          </li>
-          <li :aria-current="submitted ? 'step' : undefined">
-            <strong>Wait for admin approval</strong>
-            <span>You can sign in once your account is approved.</span>
-          </li>
-          <li>
-            <strong>Complete your restaurant profile</strong>
-            <span>Add your restaurant details to unlock the dashboard.</span>
-          </li>
-        </ol>
-      </div>
-    </aside>
+    <aside v-if="mode === 'register'" class="registration-guide">
+  <img
+    :src="registrationPhoto"
+    alt="Chef preparing a restaurant dish"
+  />
+</aside>
 
     <aside v-if="mode !== 'register'" class="auth-visual" aria-hidden="true">
       <img :src="restaurantPhoto" alt="" fetchpriority="high" />
@@ -786,5 +844,64 @@ a,
 
 .password-field button:hover {
   color: #f5f5f5;
+}
+
+.registration {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  grid-template-rows: auto auto;
+  column-gap: 28px;
+  row-gap: 24px;
+  align-items: stretch;
+  padding: 0 clamp(20px, 6vw, 96px) 40px;
+}
+
+.registration-top {
+  max-width: none;
+}
+
+.registration-guide {
+  position: relative;
+  min-height: 440px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.registration-guide img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: cover;
+}
+
+.registration .auth-content {
+  padding: clamp(24px, 4vw, 48px);
+  border-radius: 14px;
+}
+
+@media (max-width: 760px) {
+  .registration {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    gap: 20px;
+    padding: 0 16px 24px;
+  }
+
+  .registration-guide {
+    grid-column: 1;
+    grid-row: 3;
+    min-height: 230px;
+  }
+}
+.registration > .registration-top {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+.registration-top .registration-bar {
+  width: 100%;
 }
 </style>

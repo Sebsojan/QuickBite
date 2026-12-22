@@ -46,6 +46,12 @@ export type RestaurantProfile = {
 }
 
 type RestaurantAccount = {
+  phone?: string
+applicationStatus?: 'draft' | 'pending' | 'approved' | 'rejected'
+rejectionReason?: string
+documents?: Record<string, string>
+submittedAt?: string
+applicationReference?: string
   name: string
   owner: string
   email: string
@@ -261,30 +267,36 @@ export const useRestaurantSession = defineStore(
     )
 
     function register(
-      name: string,
-      owner: string,
-      email: string,
-    ) {
-      const normalizedEmail = email.trim().toLowerCase()
+  owner: string,
+  email: string,
+  phone: string,
+  password: string,
+) {
+  const normalizedEmail = email.trim().toLowerCase()
 
-      if (
-        accounts.value.some(
-          (account) => account.email === normalizedEmail,
-        )
-      ) {
-        return false
-      }
+  if (
+    accounts.value.some(
+      (account) => account.email === normalizedEmail,
+    )
+  ) {
+    return false
+  }
 
-      accounts.value.push({
-        name: name.trim(),
-        owner: owner.trim(),
-        email: normalizedEmail,
-        approved: false,
-        profile: null,
-      })
+  accounts.value.push({
+    name: '',
+    owner: owner.trim(),
+    email: normalizedEmail,
+    phone: phone.trim(),
+    approved: false,
+    applicationStatus: 'draft',
+    profile: null,
+  })
 
-      return true
-    }
+  passwordsByEmail.value[normalizedEmail] = password
+  currentEmail.value = normalizedEmail
+
+  return true
+}
 
     function signIn(email: string, password: string) {
       const account = accounts.value.find(
@@ -300,10 +312,15 @@ export const useRestaurantSession = defineStore(
 ) {
   return 'invalid'
 }
+if (account.applicationStatus === 'draft') {
+  currentEmail.value = account.email
+  return 'profile'
+}
 
       if (!account.approved) {
-        return 'pending'
-      }
+  currentEmail.value = account.email
+  return 'pending'
+}
 
       currentEmail.value = account.email
 
@@ -325,9 +342,12 @@ export const useRestaurantSession = defineStore(
     ) {
       const account = restaurant.value
 
-      if (!account || !account.approved) {
-        return false
-      }
+      if (
+  !account ||
+  (!account.approved && account.applicationStatus !== 'draft')
+) {
+  return false
+}
 
       const nextIdentity = {
         name: identity?.name ?? account.name,
@@ -429,6 +449,85 @@ function changePassword(
 
   return 'success'
 }
+const submittedApplications = computed(() =>
+  accounts.value.filter(
+    (account) =>
+      account.applicationReference &&
+      account.submittedAt &&
+      account.applicationStatus !== 'draft'
+  )
+)
+function submitApplication(documents: Record<string, string>) {
+  const account = restaurant.value
+
+  if (!account || account.applicationStatus !== 'draft') {
+    return false
+  }
+
+  if (
+    !account.profile ||
+    !Object.values(
+      validateProfile(account, account.profile),
+    ).every(Boolean)
+  ) {
+    return false
+  }
+
+  if (
+  !documents.foodLicence?.trim() ||
+  !documents.businessRegistration?.trim()
+) {
+  return false
+}
+
+  account.documents = { ...documents }
+  account.applicationStatus = 'pending'
+  account.approved = false
+  account.submittedAt = new Date().toISOString()
+  account.applicationReference ??=
+  `QB-R-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
+
+account.rejectionReason = ''
+
+  return true
+}
+function reviewApplication(
+  reference: string,
+  decision: 'approved' | 'rejected',
+  reason = '',
+) {
+  const account = accounts.value.find(
+    (item) => item.applicationReference === reference
+  )
+
+  if (!account || account.applicationStatus !== 'pending') {
+    return false
+  }
+
+  if (decision === 'rejected' && !reason.trim()) {
+    return false
+  }
+
+  account.applicationStatus = decision
+  account.approved = decision === 'approved'
+
+  account.rejectionReason =
+    decision === 'rejected' ? reason.trim() : ''
+
+  return true
+}
+function startCorrection() {
+  const account = restaurant.value
+
+  if (!account || account.applicationStatus !== 'rejected') {
+    return false
+  }
+
+  account.applicationStatus = 'draft'
+  account.approved = false
+
+  return true
+}
     function signOut() {
       currentEmail.value = ''
     }
@@ -438,12 +537,16 @@ function changePassword(
   register,
   signIn,
   saveProfile,
+  submitApplication,
   signOut,
   acceptingOrders,
   setAcceptingOrders,
   orderSoundEnabled,
 setOrderSoundEnabled,
 changePassword,
+submittedApplications,
+reviewApplication,
+startCorrection,
 }
   },
 )
