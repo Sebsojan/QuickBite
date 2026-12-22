@@ -35,12 +35,18 @@ export interface DeliveryAddress {
 }
 
 export type OrderStatus =
+  | 'Placed'
   | 'Confirmed'
   | 'Preparing'
+  | 'Ready for pickup'
   | 'Out for Delivery'
   | 'Delivered'
   | 'Cancelled'
-
+  | 'Rejected'
+export type PaymentMethod =
+  | 'Cash on delivery'
+  | 'UPI (Demo)'
+  | 'Card (Demo)'
 export interface Order {
   id: string
   items: CartItem[]
@@ -49,7 +55,11 @@ export interface Order {
   total: number
   address: DeliveryAddress
   status: OrderStatus
+  paymentMethod?: PaymentMethod
+  statusUpdatedAt?: string
+demoNextUpdateAt?: number
   createdAt: string
+
 }
 
 export interface Customer {
