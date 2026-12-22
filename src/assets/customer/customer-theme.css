@@ -1,0 +1,308 @@
+
+/* =====================================
+   QUICKBITE CUSTOMER THEME
+   Dark background + Red highlights
+   Scope: Customer module only
+===================================== */
+
+:root {
+  --qb-bg: #101010;
+  --qb-surface: #1b1b1b;
+  --qb-surface-hover: #252525;
+  --qb-primary: #f04444;
+  --qb-primary-hover: #d83232;
+  --qb-text: #ffffff;
+  --qb-muted: #a3a3a3;
+  --qb-border: #333333;
+  --qb-radius: 14px;
+}
+
+/* Customer page base */
+
+.qb-customer {
+  min-height: 100vh;
+  background: var(--qb-bg);
+  color: var(--qb-text);
+  font-family: Inter, Arial, sans-serif;
+}
+
+.qb-customer * {
+  box-sizing: border-box;
+}
+
+/* Headings and text */
+
+.qb-customer h1,
+.qb-customer h2,
+.qb-customer h3 {
+  color: var(--qb-text);
+}
+
+.qb-customer p {
+  color: var(--qb-muted);
+  line-height: 1.6;
+}
+
+/* Header */
+
+.qb-customer .header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.qb-customer .header h1 {
+  color: var(--qb-primary);
+  font-size: 30px;
+  font-weight: 800;
+}
+
+/* Welcome section */
+
+.qb-customer .welcome {
+  background: linear-gradient(135deg, #251515, #1b1b1b);
+  border: 1px solid #482323;
+  border-radius: var(--qb-radius);
+  padding: 35px;
+}
+
+.qb-customer .welcome h2 {
+  font-size: 28px;
+}
+
+/* Search input */
+
+.qb-customer .search-input {
+  width: 100%;
+  max-width: 520px;
+  padding: 14px 16px;
+  margin-top: 20px;
+  color: var(--qb-text);
+  background: #252525;
+  border: 1px solid var(--qb-border);
+  border-radius: 10px;
+  font-size: 15px;
+  outline: none;
+}
+
+.qb-customer .search-input::placeholder {
+  color: #777777;
+}
+
+.qb-customer .search-input:focus {
+  border-color: var(--qb-primary);
+  box-shadow: 0 0 0 3px #f0444420;
+}
+
+/* Restaurant cards */
+
+.qb-customer .restaurant-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  text-align: left;
+  color: var(--qb-text);
+  background: var(--qb-surface);
+  border: 1px solid var(--qb-border);
+  border-radius: var(--qb-radius);
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.qb-customer .restaurant-card:hover {
+  background: var(--qb-surface-hover);
+  transform: translateY(-2px);
+}
+
+.qb-customer .restaurant-card.active {
+  border: 2px solid var(--qb-primary);
+  background: #291919;
+}
+
+.qb-customer .restaurant-card img {
+  width: 85px;
+  height: 75px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+/* Menu cards */
+
+.qb-customer .menu-card {
+  overflow: hidden;
+  background: var(--qb-surface);
+  border: 1px solid var(--qb-border);
+  border-radius: var(--qb-radius);
+  transition: 0.2s ease;
+}
+
+.qb-customer .menu-card:hover {
+  border-color: var(--qb-primary);
+  transform: translateY(-3px);
+}
+
+.qb-customer .menu-card > img {
+  width: 100%;
+  height: 180px;
+  object-fit: cover;
+}
+
+.qb-customer .menu-content {
+  padding: 16px;
+}
+
+.qb-customer .menu-card h3 {
+  margin: 8px 0;
+}
+
+.qb-customer .menu-card p {
+  min-height: 40px;
+  font-size: 14px;
+}
+
+/* Category label */
+
+.qb-customer .category {
+  color: var(--qb-primary);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Buttons */
+
+.qb-customer button,
+.qb-customer .cart-button {
+  transition: 0.2s ease;
+}
+
+.qb-customer .menu-footer button,
+.qb-customer .primary-button {
+  padding: 11px 18px;
+  color: white;
+  background: var(--qb-primary);
+  border: none;
+  border-radius: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qb-customer .menu-footer button:hover,
+.qb-customer .primary-button:hover {
+  background: var(--qb-primary-hover);
+}
+
+.qb-customer button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Cart button */
+
+.qb-customer .cart-button {
+  padding: 11px 18px;
+  color: white;
+  background: var(--qb-primary);
+  border-radius: 9px;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.qb-customer .cart-button:hover {
+  background: var(--qb-primary-hover);
+}
+
+/* Menu footer */
+
+.qb-customer .menu-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.qb-customer .menu-footer strong {
+  color: var(--qb-text);
+  font-size: 18px;
+}
+
+/* Empty states */
+
+.qb-customer .empty-message {
+  padding: 15px;
+  color: var(--qb-muted);
+  background: var(--qb-surface);
+  border: 1px dashed var(--qb-border);
+  border-radius: 10px;
+}
+
+/* Links */
+
+.qb-customer a {
+  color: var(--qb-primary);
+}
+
+/* Responsive design */
+
+@media (max-width: 600px) {
+  .qb-customer {
+    padding: 0;
+  }
+
+  .qb-customer .welcome {
+    padding: 22px;
+  }
+
+  .qb-customer .welcome h2 {
+    font-size: 23px;
+  }
+
+  .qb-customer .header {
+    align-items: flex-start;
+  }
+
+  .qb-customer .restaurant-card img {
+    width: 75px;
+    height: 70px;
+  }
+}
+html,
+body,
+#app {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #101010;
+}
+
+.qb-customer {
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+}
+/* Customer Cart page text visibility */
+.qb-customer h1,
+.qb-customer h2,
+.qb-customer h3,
+.qb-customer h4,
+.qb-customer .page-title,
+.qb-customer .cart-title {
+  color: #ffffff !important;
+}
+
+.qb-customer p,
+.qb-customer span,
+.qb-customer label {
+  color: #ffffff;
+}
+
+.qb-customer .muted,
+.qb-customer .description {
+  color: #cccccc;
+}
