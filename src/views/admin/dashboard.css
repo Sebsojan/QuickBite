@@ -467,3 +467,15 @@ select {
     margin-top: 24px;
   }
 }
+
+.order-link {
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.order-link:hover { color: #ffc2cf; background: transparent; }
+.Cancelled { background: #551629; color: #ffb1c3; }
+.Preparing { background: #583a20; color: #ffcc90; }
+.pill.On { background: #18384e; color: #a4d9ff; }

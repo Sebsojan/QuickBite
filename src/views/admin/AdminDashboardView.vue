@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdminSession } from '../../stores/adminSession'
 import Icon from '../../components/admin/AdminIcon.vue'
 import TrendChart from '../../components/admin/TrendChart.vue'
 import { applications, orders, days, nav, money, type Page } from './adminDemo'
 import Directory from './RestaurantDirectory.vue'
+import RiderDirectory from './RiderDirectory.vue'
+import OrderDirectory from './OrderDirectory.vue'
+import AnalyticsView from './AnalyticsView.vue'
+import { canCancel, cancellationKey, effectiveStatus, readCancellations, summarize } from './orderDetails'
+import { riders, riderStatus, riderOnline } from './riders'
 import { restaurants, status } from './restaurants'
 const focusId = ref('')
 const session = useAdminSession(),
@@ -13,10 +18,36 @@ const session = useAdminSession(),
 const page = ref<Page>('Overview'),
   drawer = ref(false),
   range = ref(7),
-  query = ref(''),
-  offset = ref(0)
+  orderRange = ref(7),
+  orderFocus = ref('')
 const overview = computed(() => page.value === 'Overview')
 const period = computed(() => days.slice(-range.value))
+const cancellations = ref(readCancellations())
+const allOrders = computed(() => orders.map(o => ({ ...o, status: effectiveStatus(o, cancellations.value) })))
+const recent = computed(() => allOrders.value.slice(0, 5))
+const overviewSummary = computed(() => summarize(allOrders.value.filter(o => o.daysAgo < range.value)))
+const orderSummary = computed(() => summarize(allOrders.value.filter(o => o.daysAgo < orderRange.value)))
+const orderCards = computed(() => [
+  ['ShoppingBag', 'Total orders', orderSummary.value.total],
+  ['Package', 'In progress', orderSummary.value.inProgress],
+  ['ShoppingBag', 'Delivered', orderSummary.value.delivered],
+  ['X', 'Cancelled', orderSummary.value.cancelled],
+])
+function cancelOrder(id: string, reason: string) {
+  const order = allOrders.value.find(o => o.id === id)
+  if (!order || !canCancel(order.status) || !reason.trim()) return
+  cancellations.value[id] = { reason: reason.trim(), at: new Date().toISOString() }
+  localStorage.setItem(cancellationKey, JSON.stringify(cancellations.value))
+}
+function openOrder(id: string) {
+  go('Orders')
+  orderRange.value = 7
+  orderFocus.value = id
+}
+function resetOrders() {
+  cancellations.value = {}
+  localStorage.removeItem(cancellationKey)
+}
 const key = 'quickbite.demo.reviews'
 const decisions = ref<Record<string, string>>(
   JSON.parse(localStorage.getItem(key) ?? '{}'),
@@ -24,7 +55,7 @@ const decisions = ref<Record<string, string>>(
 const notes = ref<Record<string, string>>(
   JSON.parse(localStorage.getItem(key + '.notes') ?? '{}'),
 )
-function updateRestaurant(id: string, state: string, reason: string) {
+function updateReview(id: string, state: string, reason: string) {
   decisions.value[id] = state
   notes.value[id] = reason
   localStorage.setItem(key, JSON.stringify(decisions.value))
@@ -56,44 +87,25 @@ const cards = computed(() => [
       restaurants.filter((r) => status(r, decisions.value) === 'Active').length,
     ),
   ],
-  ['Bike', 'Active riders', '72'],
+  ['Bike', 'Active riders', String(riders.filter((r) => riderStatus(r, decisions.value) === 'Active').length)],
 ])
-const selected = ref<(typeof applications)[number]>()
-const modal = ref<HTMLDialogElement>()
+const riderCards = computed(() => [
+  ['Bike', 'Total riders', String(riders.length)],
+  ['Package', 'Pending', String(riders.filter((r) => riderStatus(r, decisions.value) === 'Pending').length)],
+  ['Bike', 'Active', String(riders.filter((r) => riderStatus(r, decisions.value) === 'Active').length)],
+  ['ChartColumn', 'Online', String(riders.filter((r) => riderOnline(r, decisions.value)).length)],
+])
 function review(a: (typeof applications)[number]) {
-  if (a.kind === 'Restaurants') {
-    go('Restaurants')
-    focusId.value = a.id
-    return
-  }
-  selected.value = a
-  modal.value?.showModal()
-}
-function decide(state: string) {
-  if (!selected.value) return
-  decisions.value[selected.value.id] = state
-  localStorage.setItem(key, JSON.stringify(decisions.value))
-  modal.value?.close()
+  go(a.kind === 'Restaurants' ? 'Restaurants' : 'Riders')
+  focusId.value = a.id
 }
 function go(p: Page) {
   focusId.value = ''
   page.value = p
   drawer.value = false
-  query.value = ''
-  offset.value = 0
+  orderFocus.value = ''
   window.scrollTo(0, 0)
 }
-watch(query, () => (offset.value = 0))
-const results = computed(() =>
-  query.value.trim()
-    ? orders.filter((o) =>
-        [o.id, o.customer, o.restaurant, o.status]
-          .join(' ')
-          .toLowerCase()
-          .includes(query.value.trim().toLowerCase().replace(/^#/, '')),
-      )
-    : orders,
-)
 function resetReviews() {
   decisions.value = {}
   notes.value = {}
@@ -151,7 +163,7 @@ function logout() {
         <h1>{{ overview ? 'Operations Command Center' : page }}</h1>
         <span class="demo">Demo data</span>
       </header>
-      <template v-if="overview || page === 'Analytics'">
+      <template v-if="overview">
         <div class="cards">
           <article v-for="[icon, label, value] in cards" :key="label">
             <i><Icon :name="icon!" /></i>
@@ -161,15 +173,28 @@ function logout() {
           </article>
         </div>
       </template>
+      <AnalyticsView v-if="page === 'Analytics'" :orders="allOrders" :decisions="decisions" :range="range" @range="range = $event" />
       <Directory
         v-if="page === 'Restaurants'"
         :focus-id="focusId"
         :decisions="decisions"
         :notes="notes"
-        @change="updateRestaurant"
+        @change="updateReview"
+      />
+      <div v-if="page === 'Riders'" class="cards">
+        <article v-for="[icon, label, value] in riderCards" :key="label">
+          <i><Icon :name="icon!" /></i><div>{{ label }}<strong>{{ value }}</strong></div>
+        </article>
+      </div>
+      <RiderDirectory
+        v-if="page === 'Riders'"
+        :focus-id="focusId"
+        :decisions="decisions"
+        :notes="notes"
+        @change="updateReview"
       />
       <div class="panels" :class="{ split: overview }">
-        <section v-if="overview || page === 'Analytics'">
+        <section v-if="overview">
           <div class="line">
             <div>
               <h2>Orders trend</h2>
@@ -188,7 +213,7 @@ function logout() {
           </div>
           <TrendChart :values="period" :key="range" />
         </section>
-        <section v-if="overview || page === 'Riders'">
+        <section v-if="overview">
           <div class="line">
             <h2>{{ overview ? 'Approval queue' : 'Registration requests' }}</h2>
             <span class="demo"
@@ -223,67 +248,30 @@ function logout() {
           <p v-if="!entries.length">All requests reviewed.</p>
         </section>
       </div>
-      <section v-if="overview || page === 'Orders'" class="orders">
+      <div v-if="page === 'Orders'" class="cards">
+        <article v-for="[icon, label, value] in orderCards" :key="label">
+          <i><Icon :name="String(icon)" /></i>
+          <div>{{ label }}<strong>{{ Number(value).toLocaleString('en-IN') }}</strong></div>
+        </article>
+      </div>
+      <OrderDirectory v-if="page === 'Orders'" :orders="allOrders" :cancellations="cancellations"
+        :range="orderRange" :focus-id="orderFocus" @range="orderRange = $event" @cancel="cancelOrder" />
+      <section v-if="overview" class="orders">
         <div class="line">
-          <h2>{{ overview ? 'Recent orders' : 'Order history' }}</h2>
-          <button v-if="overview" class="outline" @click="go('Orders')">
-            View all orders <Icon name="ArrowRight" />
-          </button>
-          <input
-            v-else
-            v-model="query"
-            type="search"
-            aria-label="Search orders"
-            placeholder="Search orders or status"
-          />
+          <div><h2>Recent orders</h2><small>{{ overviewSummary.inProgress }} in progress · {{ overviewSummary.cancelled }} cancelled ({{ range }} days)</small></div>
+          <button class="outline" @click="go('Orders')">View all orders <Icon name="ArrowRight" /></button>
         </div>
         <div class="scroll">
           <table>
-            <thead>
-              <tr>
-                <th
-                  v-for="h in [
-                    'Order ID',
-                    'Customer',
-                    'Restaurant',
-                    'Amount',
-                    'Status',
-                    'Placed at',
-                  ]"
-                  :key="h"
-                >
-                  {{ h }}
-                </th>
-              </tr>
-            </thead>
+            <thead><tr><th v-for="h in ['Order ID','Customer','Restaurant','Amount','Status','Placed at']" :key="h">{{ h }}</th></tr></thead>
             <tbody>
-              <tr
-                v-for="o in results.slice(offset, offset + (overview ? 5 : 10))"
-                :key="o.id"
-              >
-                <td>#{{ o.id }}</td>
-                <td>{{ o.customer }}</td>
-                <td>{{ o.restaurant }}</td>
-                <td>{{ money(o.amount) }}</td>
-                <td>
-                  <span class="pill" :class="o.status">{{ o.status }}</span>
-                </td>
-                <td>{{ o.time }}</td>
+              <tr v-for="o in recent" :key="o.id">
+                <td><button class="order-link" @click="openOrder(o.id)">#{{ o.id }}</button></td>
+                <td>{{ o.customer }}</td><td>{{ o.restaurant }}</td><td>{{ money(o.amount) }}</td>
+                <td><span class="pill" :class="o.status">{{ o.status }}</span></td><td>{{ o.time }}</td>
               </tr>
             </tbody>
           </table>
-        </div>
-        <p v-if="!results.length">No matching orders.</p>
-        <div class="pager" v-else-if="!overview">
-          <button :disabled="!offset" @click="offset -= 10">Previous</button
-          >{{ offset + 1 }}–{{ Math.min(offset + 10, results.length) }} of
-          {{ results.length
-          }}<button
-            :disabled="offset + 10 >= results.length"
-            @click="offset += 10"
-          >
-            Next
-          </button>
         </div>
       </section>
       <section v-if="page === 'Settings'">
@@ -302,32 +290,10 @@ function logout() {
         >
           Reset demo approvals
         </button>
+        <p>Order cancellations are saved in this browser.</p>
+        <button class="outline" :disabled="!Object.keys(cancellations).length" @click="resetOrders">Reset demo cancellations</button>
       </section>
     </main>
-    <dialog ref="modal" aria-labelledby="request-title">
-      <template v-if="selected">
-        <div class="line">
-          <h2 id="request-title">{{ selected.name }}</h2>
-          <button aria-label="Close" @click="modal?.close()">
-            <Icon name="X" />
-          </button>
-        </div>
-        <p>
-          {{
-            selected.kind === 'Restaurants'
-              ? 'Restaurant registration'
-              : 'Rider onboarding'
-          }}
-          · {{ selected.id }}
-        </p>
-        <p>{{ selected.city }} · Submitted {{ selected.age }}h ago</p>
-        <p v-if="decisions[selected.id]">{{ decisions[selected.id] }}</p>
-        <div v-else class="actions">
-          <button class="outline" @click="decide('Rejected')">Reject</button
-          ><button class="red" @click="decide('Approved')">Approve</button>
-        </div>
-      </template>
-    </dialog>
   </div>
 </template>
 <style scoped src="./dashboard.css"></style>
