@@ -5,7 +5,7 @@ import { RouterView } from 'vue-router'
 
 <template>
   <RouterView />
-   <AppNotifications />
+  <AppNotifications />
 </template>
 
 <style>

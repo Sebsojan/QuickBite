@@ -19,6 +19,11 @@ import HomeView from '../views/HomeView.vue'
 // Admin module
 import { useAdminSession } from '../stores/adminSession'
 
+// Rider module
+import RiderAuthView from '../views/rider/RiderAuthView.vue'
+import RiderDashboardView from '../views/rider/RiderDashboardView.vue'
+import { useRiderStore } from '../stores/rider'
+
 const restaurantAuthView = () =>
   import('../views/restaurant/RestaurantAuthView.vue')
 
@@ -152,14 +157,60 @@ const router = createRouter({
       component: () =>
         import('../views/restaurant/RestaurantProfileView.vue'),
       beforeEnter: () => {
-        const { restaurant } = useRestaurantSession()
+  const { restaurant } = useRestaurantSession()
 
-        if (!restaurant?.approved) {
-          return { name: 'restaurant-login' }
-        }
-      },
+  if (!restaurant) {
+    return { name: 'restaurant-login' }
+  }
+
+  if (
+    !restaurant.approved &&
+    restaurant.applicationStatus !== 'draft'
+  ) {
+    return { name: 'restaurant-login' }
+  }
+},
     },
 
+    {
+  path: '/restaurant/documents',
+  name: 'restaurant-documents',
+  component: () =>
+    import('../views/restaurant/RestaurantDocumentsView.vue'),
+  beforeEnter: () => {
+    const { restaurant } = useRestaurantSession()
+
+    if (!restaurant || restaurant.applicationStatus !== 'draft') {
+      return { name: 'restaurant-login' }
+    }
+
+    if (
+      !restaurant.profile ||
+      !Object.values(
+        validateProfile(restaurant, restaurant.profile),
+      ).every(Boolean)
+    ) {
+      return { name: 'restaurant-profile' }
+    }
+  },
+},
+{
+  path: '/restaurant/approval-status',
+  name: 'restaurant-approval-status',
+  component: () =>
+    import('../views/restaurant/RestaurantApprovalStatusView.vue'),
+  beforeEnter: () => {
+    const { restaurant } = useRestaurantSession()
+
+    if (!restaurant) {
+      return { name: 'restaurant-login' }
+    }
+
+    if (restaurant.applicationStatus === 'draft') {
+      return { name: 'restaurant-profile' }
+    }
+  },
+},
     {
       path: '/restaurant/dashboard',
       name: 'restaurant-dashboard',
@@ -204,10 +255,23 @@ const router = createRouter({
         if (!useAdminSession().active) return '/admin/login'
       },
     },
+
+    // Rider routes
+    {
+      path: '/rider/login',
+      name: 'RiderLogin',
+      component: RiderAuthView,
+    },
+    {
+      path: '/rider/dashboard',
+      name: 'RiderDashboard',
+      component: RiderDashboardView,
+      meta: { requiresRider: true },
+    },
   ],
 })
-
 router.beforeEach((to) => {
+  // Customer authentication guard
   if (
     to.meta.requiresCustomerAuth &&
     !useAuthStore().isAuthenticated
@@ -216,6 +280,14 @@ router.beforeEach((to) => {
       name: 'customer-login',
       query: { redirect: to.fullPath },
     }
+  }
+
+  // Rider authentication guard
+  if (
+    to.meta.requiresRider &&
+    !useRiderStore().isAuthenticated
+  ) {
+    return { name: 'RiderLogin' }
   }
 })
 
