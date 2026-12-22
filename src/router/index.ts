@@ -14,6 +14,11 @@ import HomeView from '../views/HomeView.vue'
 // Admin module
 import { useAdminSession } from '../stores/adminSession'
 
+// Rider module
+import RiderAuthView from '../views/rider/RiderAuthView.vue'
+import RiderDashboardView from '../views/rider/RiderDashboardView.vue'
+import { useRiderStore } from '../stores/rider'
+
 const restaurantAuthView = () =>
   import('../views/restaurant/RestaurantAuthView.vue')
 
@@ -129,7 +134,27 @@ const router = createRouter({
         if (!useAdminSession().active) return '/admin/login'
       },
     },
+
+    // Rider routes
+    {
+      path: '/rider/login',
+      name: 'RiderLogin',
+      component: RiderAuthView,
+    },
+    {
+      path: '/rider/dashboard',
+      name: 'RiderDashboard',
+      component: RiderDashboardView,
+      meta: { requiresRider: true },
+    },
   ],
+})
+
+// Block rider pages until the rider has logged in
+router.beforeEach((to) => {
+  if (to.meta.requiresRider && !useRiderStore().isAuthenticated) {
+    return { name: 'RiderLogin' }
+  }
 })
 
 export default router
