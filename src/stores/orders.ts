@@ -1,43 +1,207 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
-import type { DeliveryAddress, Order } from '../types'
+import { computed, ref, watch } from 'vue'
+import type {
+  DeliveryAddress,
+  Order,
+  OrderStatus,
+  PaymentMethod,
+} from '../types'
 import { useCartStore } from './cart'
+import { useAuthStore } from './auth'
+
+type CustomerOrder = Order & {
+  customerId: string
+}
+export const trackingSteps: OrderStatus[] = [
+  'Placed',
+  'Confirmed',
+  'Preparing',
+  'Ready for pickup',
+  'Out for Delivery',
+  'Delivered',
+]
+
+export function isActiveOrder(status: OrderStatus) {
+  return !['Delivered', 'Cancelled', 'Rejected'].includes(status)
+}
+const ORDERS_KEY = 'quickbite:customer-orders:v1'
+
+function restoreOrders(): CustomerOrder[] {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(ORDERS_KEY) ?? '[]',
+    )
+
+    if (!Array.isArray(saved)) return []
+
+    return saved.filter(
+      (order) =>
+        typeof order?.id === 'string' &&
+        typeof order?.customerId === 'string' &&
+        Array.isArray(order?.items) &&
+        Number.isFinite(order?.total),
+    )
+  } catch {
+    return []
+  }
+}
 
 export const useOrdersStore = defineStore('orders', () => {
-  const orders = ref<Order[]>([])
+  const auth = useAuthStore()
+  const allOrders = ref<CustomerOrder[]>(restoreOrders())
 
-  function createOrder(address: DeliveryAddress): Order | null {
+watch(
+  allOrders,
+  (value) => {
+    try {
+      localStorage.setItem(
+        ORDERS_KEY,
+        JSON.stringify(value),
+      )
+    } catch {
+      // Continue with in-memory orders.
+    }
+  },
+  { deep: true, flush: 'sync' },
+)
+
+  const orders = computed(() => {
+    const customerId = auth.currentUser?.id
+
+    if (!customerId) return []
+
+    return allOrders.value.filter(
+      (order) => order.customerId === customerId,
+    )
+  })
+
+  function createOrder(
+  address: DeliveryAddress,
+  paymentMethod: PaymentMethod = 'Cash on delivery',
+): Order | null {
     const cart = useCartStore()
+    const customer = auth.currentUser
 
-    if (cart.items.length === 0) return null
+    if (!customer || cart.items.length === 0) return null
 
-    const order: Order = {
+    const order: CustomerOrder = {
       id: `QB-${Date.now()}`,
+      customerId: customer.id,
+
       items: cart.items.map((item) => ({
         menuItem: { ...item.menuItem },
         quantity: item.quantity,
       })),
+
       subtotal: cart.subtotal,
       deliveryFee: cart.deliveryFee,
       total: cart.total,
       address: { ...address },
-      status: 'Confirmed',
-      createdAt: new Date().toISOString(),
+      status: 'Placed',
+statusUpdatedAt: new Date().toISOString(),
+paymentMethod,
+createdAt: new Date().toISOString(),
     }
 
-    orders.value.unshift(order)
+    allOrders.value.unshift(order)
     cart.clearCart()
 
     return order
   }
 
   function getOrderById(orderId: string) {
-    return orders.value.find((order) => order.id === orderId)
+    return orders.value.find(
+      (order) => order.id === orderId,
+    )
+  }
+  function advanceOrder(orderId: string) {
+  const order = getOrderById(orderId)
+
+  if (!order || !isActiveOrder(order.status)) return
+
+  const index = trackingSteps.indexOf(order.status)
+  const nextStatus = trackingSteps[index + 1]
+
+  if (!nextStatus) return
+
+  order.status = nextStatus
+  order.statusUpdatedAt = new Date().toISOString()
+
+  if (nextStatus === 'Delivered') {
+    delete order.demoNextUpdateAt
+  } else if (order.demoNextUpdateAt) {
+    order.demoNextUpdateAt = Date.now() + 5000
+  }
+}
+
+function startSimulation(orderId: string) {
+  const order = getOrderById(orderId)
+
+  if (!order || !isActiveOrder(order.status)) return
+
+  order.demoNextUpdateAt = Date.now() + 5000
+}
+
+function pauseSimulation(orderId: string) {
+  const order = getOrderById(orderId)
+
+  if (order) {
+    delete order.demoNextUpdateAt
+  }
+}
+
+function tickDemoOrders() {
+  const now = Date.now()
+
+  for (const order of orders.value) {
+    if (
+      isActiveOrder(order.status) &&
+      order.demoNextUpdateAt &&
+      now >= order.demoNextUpdateAt
+    ) {
+      advanceOrder(order.id)
+    }
+  }
+}
+
+function cancelOrder(orderId: string) {
+  const order = getOrderById(orderId)
+
+  if (
+    !order ||
+    !['Placed', 'Confirmed'].includes(order.status)
+  ) {
+    return false
   }
 
+  order.status = 'Cancelled'
+  order.statusUpdatedAt = new Date().toISOString()
+
+  delete order.demoNextUpdateAt
+
+  return true
+}
+
+function rejectDemoOrder(orderId: string) {
+  const order = getOrderById(orderId)
+
+  if (!order || order.status !== 'Placed') return
+
+  order.status = 'Rejected'
+  order.statusUpdatedAt = new Date().toISOString()
+
+  delete order.demoNextUpdateAt
+}
+
   return {
-    orders,
-    createOrder,
-    getOrderById,
-  }
+  orders,
+  createOrder,
+  getOrderById,
+  advanceOrder,
+  startSimulation,
+  pauseSimulation,
+  tickDemoOrders,
+  cancelOrder,
+  rejectDemoOrder,
+}
 })

@@ -83,7 +83,7 @@ const cart = useCartStore()
 }
 
 .back-link {
-  color: #e65b25;
+  color: #c90035;
   text-decoration: none;
 }
 
@@ -186,7 +186,7 @@ h1 {
   margin-top: 20px;
   padding: 13px;
   border-radius: 8px;
-  background: #e65b25;
+  background: #c90035;
   color: white;
   text-align: center;
   text-decoration: none;
@@ -221,5 +221,30 @@ h1 {
     width: 75px;
     height: 75px;
   }
+}
+.cart-page {
+  max-width: 1280px;
+}
+
+.cart-items,
+.summary,
+.empty-cart {
+  background: white;
+  border-radius: 16px;
+}
+
+.quantity-controls button {
+  color: #c90035;
+  font-weight: 700;
+  border-color: #e7a6b7;
+}
+
+.quantity-controls button:hover {
+  background: #fff0f4;
+}
+
+.checkout-button:hover,
+.primary-button:hover {
+  background: #a8002d;
 }
 </style>

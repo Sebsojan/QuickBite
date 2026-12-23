@@ -39,9 +39,28 @@ const order = computed(() =>
       <hr />
 
       <div class="total">
-        <span>Total Paid (Demo)</span>
+        <span>Order total</span>
         <strong>₹{{ order.total }}</strong>
       </div>
+      <div class="status">
+  <span>Payment method</span>
+
+  <strong>
+    {{ order.paymentMethod ?? 'Not recorded' }}
+  </strong>
+</div>
+
+<div v-if="order.paymentMethod" class="status">
+  <span>Payment status</span>
+
+  <strong>
+    {{
+      order.paymentMethod === 'Cash on delivery'
+        ? 'Pay on delivery'
+        : 'Simulated payment authorized'
+    }}
+  </strong>
+</div>
 
       <div class="delivery">
         <h3>Delivery Address</h3>
@@ -52,7 +71,15 @@ const order = computed(() =>
       </div>
 
       <div class="actions">
-        <RouterLink to="/orders" class="primary-button">View My Orders</RouterLink>
+        <RouterLink
+  :to="{
+    name: 'customer-order-tracking',
+    params: { id: order.id },
+  }"
+  class="primary-button"
+>
+  Track order
+</RouterLink>
         <RouterLink to="/" class="secondary-button">Continue Shopping</RouterLink>
       </div>
     </section>
@@ -109,7 +136,7 @@ h1 {
   padding: 15px;
   margin-top: 12px;
   border-radius: 8px;
-  background: #fff4ed;
+  background: #fff0f4;
 }
 
 .confirmation-card h2 {
@@ -160,7 +187,7 @@ h1 {
 }
 
 .primary-button {
-  background: #e65b25;
+  background: #c90035;
   color: white;
 }
 

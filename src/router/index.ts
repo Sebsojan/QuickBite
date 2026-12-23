@@ -1,11 +1,16 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 // Customer module
+import CustomerLayout from '../layouts/CustomerLayout.vue'
 import CustomerMenuView from '../views/customer/CustomerMenuView.vue'
 import CartView from '../views/customer/CartView.vue'
 import CheckoutView from '../views/customer/CheckoutView.vue'
 import OrderConfirmationView from '../views/customer/OrderConfirmationView.vue'
 import OrderHistoryView from '../views/customer/OrderHistoryView.vue'
+import RestaurantDetailsView from '../views/customer/RestaurantDetailsView.vue'
+import CustomerAuthView from '../views/customer/CustomerAuthView.vue'
+import { useAuthStore } from '../stores/auth'
+
 
 // Restaurant module
 import { useRestaurantSession, validateProfile } from '../stores/restaurantSession'
@@ -25,33 +30,102 @@ const restaurantAuthView = () =>
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
 
+    scrollBehavior(to, _from, savedPosition) {
+    const isCustomerPage = to.matched.some(
+      (record) => record.components?.default === CustomerLayout,
+    )
+
+    if (!isCustomerPage) return false
+
+    if (savedPosition) return savedPosition
+
+    if (to.hash === '#restaurants') {
+      return {
+        el: '#restaurants',
+        top: 100,
+        behavior: 'smooth',
+      }
+    }
+
+    return { top: 0 }
+  },
+
   routes: [
     // Customer routes
+{
+  path: '/',
+  component: CustomerLayout,
+  children: [
     {
-      path: '/',
-      name: 'customer-menu',
-      component: CustomerMenuView,
+  path: 'profile',
+  name: 'customer-profile',
+  component: () =>
+    import('../views/customer/CustomerProfileView.vue'),
+  meta: { requiresCustomerAuth: true },
+},
+{
+      path: 'favourites',
+      name: 'customer-favourites',
+      component: () =>
+        import('../views/customer/CustomerFavouritesView.vue'),
+      meta: { requiresCustomerAuth: true },
     },
     {
-      path: '/cart',
+  path: 'login',
+  name: 'customer-login',
+  component: CustomerAuthView,
+  props: { mode: 'login' },
+},
+{
+  path: 'register',
+  name: 'customer-register',
+  component: CustomerAuthView,
+  props: { mode: 'register' },
+},
+    {
+      path: '',
+      name: 'customer-menu',
+      component: CustomerMenuView,
+
+
+    },
+    {
+  path: 'restaurants/:id',
+  name: 'customer-restaurant-details',
+  component: RestaurantDetailsView,
+},
+    {
+      path: 'cart',
       name: 'customer-cart',
       component: CartView,
     },
     {
-      path: '/checkout',
-      name: 'customer-checkout',
-      component: CheckoutView,
-    },
-    {
-      path: '/order-confirmation/:id',
-      name: 'order-confirmation',
-      component: OrderConfirmationView,
-    },
-    {
-      path: '/orders',
-      name: 'customer-orders',
-      component: OrderHistoryView,
-    },
+  path: 'checkout',
+  name: 'customer-checkout',
+  component: CheckoutView,
+  meta: { requiresCustomerAuth: true },
+},
+{
+  path: 'order-confirmation/:id',
+  name: 'order-confirmation',
+  component: OrderConfirmationView,
+  meta: { requiresCustomerAuth: true },
+},
+{
+  path: 'orders',
+  name: 'customer-orders',
+  component: OrderHistoryView,
+  meta: { requiresCustomerAuth: true },
+},
+{
+  path: 'orders/:id/track',
+  name: 'customer-order-tracking',
+  component: () =>
+    import('../views/customer/CustomerOrderTrackingView.vue'),
+  meta: { requiresCustomerAuth: true },
+},
+  ],
+},
 
     // Restaurant routes
     {
@@ -97,6 +171,7 @@ const router = createRouter({
   }
 },
     },
+
     {
   path: '/restaurant/documents',
   name: 'restaurant-documents',
@@ -195,10 +270,23 @@ const router = createRouter({
     },
   ],
 })
-
-// Block rider pages until the rider has logged in
 router.beforeEach((to) => {
-  if (to.meta.requiresRider && !useRiderStore().isAuthenticated) {
+  // Customer authentication guard
+  if (
+    to.meta.requiresCustomerAuth &&
+    !useAuthStore().isAuthenticated
+  ) {
+    return {
+      name: 'customer-login',
+      query: { redirect: to.fullPath },
+    }
+  }
+
+  // Rider authentication guard
+  if (
+    to.meta.requiresRider &&
+    !useRiderStore().isAuthenticated
+  ) {
     return { name: 'RiderLogin' }
   }
 })
