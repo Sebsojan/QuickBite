@@ -14,8 +14,6 @@ import { useAuthStore } from '../stores/auth'
 
 // Restaurant module
 import { useRestaurantSession, validateProfile } from '../stores/restaurantSession'
-import HomeView from '../views/HomeView.vue'
-
 // Admin module
 import { useAdminSession } from '../stores/adminSession'
 
@@ -52,6 +50,12 @@ const router = createRouter({
 
   routes: [
     // Customer routes
+    // Unified demonstration portal
+{
+  path: '/demo',
+  name: 'demo-portal',
+  component: () => import('../views/DemoPortalView.vue'),
+},
 {
   path: '/',
   component: CustomerLayout,
@@ -129,10 +133,10 @@ const router = createRouter({
 
     // Restaurant routes
     {
-      path: '/restaurant',
-      name: 'home',
-      component: HomeView,
-    },
+  path: '/restaurant',
+  name: 'home',
+  redirect: '/restaurant/login',
+},
     {
       path: '/restaurant/login',
       name: 'restaurant-login',
