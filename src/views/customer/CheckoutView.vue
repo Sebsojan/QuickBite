@@ -8,6 +8,9 @@ import { useCustomerAddressesStore } from '../../stores/customerAddresses'
 import { mockRestaurants } from '../../data/mockData'
 import type { DeliveryAddress, PaymentMethod } from '../../types'
 
+import { api, ApiError, message } from '../rider/localData'
+import CustomerVerify from './CustomerVerify.vue'
+const verified = ref(false)
 const router = useRouter()
 const cart = useCartStore()
 const orders = useOrdersStore()
@@ -23,14 +26,6 @@ const paymentOptions: {
   value: PaymentMethod
   description: string
 }[] = [
-  {
-    value: 'UPI (Demo)',
-    description: 'Simulated UPI payment',
-  },
-  {
-    value: 'Card (Demo)',
-    description: 'Simulated debit or credit card payment',
-  },
   {
     value: 'Cash on delivery',
     description: 'Pay when your order arrives',
@@ -72,16 +67,13 @@ if (addressStore.selectedAddress) {
 }
 
 const restaurant = computed(() =>
-  mockRestaurants.find(
-    (item) =>
-      item.id === cart.items[0]?.menuItem.restaurantId,
-  ),
+  mockRestaurants.find((item) => item.id === cart.items[0]?.menuItem.restaurantId),
 )
 
 async function placeOrder() {
   errorMessage.value = ''
 
-  if (placingOrder.value || !cart.items.length) return
+  if (!verified.value || placingOrder.value || !cart.items.length) return
 
   if (
     !address.fullName.trim() ||
@@ -90,14 +82,12 @@ async function placeOrder() {
     !address.city.trim() ||
     !address.state.trim()
   ) {
-    errorMessage.value =
-      'Please complete all required delivery details.'
+    errorMessage.value = 'Please complete all required delivery details.'
     return
   }
 
   if (!/^[6-9]\d{9}$/.test(address.phone)) {
-    errorMessage.value =
-      'Enter a valid 10-digit Indian mobile number.'
+    errorMessage.value = 'Enter a valid 10-digit Indian mobile number.'
     return
   }
 
@@ -109,17 +99,33 @@ async function placeOrder() {
   placingOrder.value = true
 
   try {
-    const order = orders.createOrder(
-      { ...address },
-      paymentMethod.value,
-    )
+    const customer = auth.currentUser
+    if (!customer) return
+    const items = cart.items.map((o) => ({ id: o.menuItem.id, quantity: o.quantity }))
+    const key = 'qb.checkout.' + customer.id
+    const signature = JSON.stringify(items)
+    const prior = JSON.parse(localStorage.getItem(key) || 'null')
+    const nonce = prior?.signature === signature ? prior.nonce : crypto.randomUUID()
+    localStorage.setItem(key, JSON.stringify({ signature, nonce }))
+    const result = await api<{ id: string }>('customer/checkout', {
+      email: customer.email,
+      items,
+      address,
+      nonce,
+      total: cart.total,
+    })
+    const order = orders.createOrder({ ...address }, paymentMethod.value, result.id)
 
     if (!order) {
       errorMessage.value = 'Unable to place your order.'
       return
     }
 
+    localStorage.removeItem(key)
     await router.push(`/order-confirmation/${order.id}`)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) verified.value = false
+    errorMessage.value = message(e)
   } finally {
     placingOrder.value = false
   }
@@ -128,9 +134,7 @@ async function placeOrder() {
 
 <template>
   <main class="checkout-page">
-    <RouterLink to="/cart" class="back-link">
-      ← Back to cart
-    </RouterLink>
+    <RouterLink to="/cart" class="back-link"> ← Back to cart </RouterLink>
 
     <div class="checkout-steps">
       <RouterLink to="/cart">✓ Cart</RouterLink>
@@ -146,55 +150,34 @@ async function placeOrder() {
       <h2>Your cart is empty</h2>
       <p>Add something delicious before checking out.</p>
 
-      <RouterLink to="/" class="primary-button">
-        Explore restaurants
-      </RouterLink>
+      <RouterLink to="/" class="primary-button"> Explore restaurants </RouterLink>
     </div>
 
-    <form
-      v-else
-      class="checkout-layout"
-      @submit.prevent="placeOrder"
-    >
+    <form v-else class="checkout-layout" @submit.prevent="placeOrder">
       <div class="checkout-main">
         <section class="checkout-card">
           <h2>Delivery address</h2>
 
-          <div
-            v-if="addressStore.addresses.length"
-            class="saved-address-grid"
-          >
+          <div v-if="addressStore.addresses.length" class="saved-address-grid">
             <button
               v-for="saved in addressStore.addresses"
               :key="saved.id"
               type="button"
               class="saved-address"
               :class="{
-                active:
-                  addressStore.selectedAddress?.id === saved.id,
+                active: addressStore.selectedAddress?.id === saved.id,
               }"
-              :aria-pressed="
-                addressStore.selectedAddress?.id === saved.id
-              "
+              :aria-pressed="addressStore.selectedAddress?.id === saved.id"
               @click="useSavedAddress(saved.id)"
             >
               <strong>{{ saved.label }}</strong>
-              <span>
-                {{ saved.street }}, {{ saved.city }}
-              </span>
+              <span> {{ saved.street }}, {{ saved.city }} </span>
 
-              <small
-                v-if="addressStore.selectedAddress?.id === saved.id"
-              >
-                ✓ Selected
-              </small>
+              <small v-if="addressStore.selectedAddress?.id === saved.id"> ✓ Selected </small>
             </button>
           </div>
 
-          <RouterLink
-            :to="{ name: 'customer-profile' }"
-            class="manage-address"
-          >
+          <RouterLink :to="{ name: 'customer-profile' }" class="manage-address">
             + Add or manage saved addresses
           </RouterLink>
 
@@ -206,12 +189,7 @@ async function placeOrder() {
 
             <label>
               Mobile number *
-              <input
-                v-model="address.phone"
-                type="tel"
-                maxlength="10"
-                required
-              />
+              <input v-model="address.phone" type="tel" maxlength="10" required />
             </label>
 
             <label>
@@ -236,12 +214,7 @@ async function placeOrder() {
 
             <label>
               PIN code *
-              <input
-                v-model="address.pincode"
-                inputmode="numeric"
-                maxlength="6"
-                required
-              />
+              <input v-model="address.pincode" inputmode="numeric" maxlength="6" required />
             </label>
 
             <label>
@@ -262,12 +235,7 @@ async function placeOrder() {
               active: paymentMethod === option.value,
             }"
           >
-            <input
-              v-model="paymentMethod"
-              type="radio"
-              name="payment"
-              :value="option.value"
-            />
+            <input v-model="paymentMethod" type="radio" name="payment" :value="option.value" />
 
             <div>
               <strong>{{ option.value }}</strong>
@@ -275,9 +243,8 @@ async function placeOrder() {
             </div>
           </label>
 
-          <p class="demo-note">
-            Demo checkout. No real money will be charged.
-          </p>
+          <CustomerVerify v-if="!verified" @verified="verified = true" />
+          <p v-else>Email verified · {{ auth.currentUser?.email }}</p>
         </section>
       </div>
 
@@ -285,27 +252,16 @@ async function placeOrder() {
         <h2>Order summary</h2>
 
         <div v-if="restaurant" class="restaurant-info">
-          <img
-            :src="restaurant.image"
-            :alt="restaurant.name"
-          />
+          <img :src="restaurant.image" :alt="restaurant.name" />
           <div>
             <strong>{{ restaurant.name }}</strong>
             <p>{{ restaurant.deliveryTime }}</p>
           </div>
         </div>
 
-        <div
-          v-for="item in cart.items"
-          :key="item.menuItem.id"
-          class="summary-item"
-        >
-          <span>
-            {{ item.menuItem.name }} × {{ item.quantity }}
-          </span>
-          <strong>
-            ₹{{ item.menuItem.price * item.quantity }}
-          </strong>
+        <div v-for="item in cart.items" :key="item.menuItem.id" class="summary-item">
+          <span> {{ item.menuItem.name }} × {{ item.quantity }} </span>
+          <strong> ₹{{ item.menuItem.price * item.quantity }} </strong>
         </div>
 
         <hr />
@@ -331,19 +287,9 @@ async function placeOrder() {
           {{ errorMessage }}
         </p>
 
-        <button
-          type="submit"
-          class="primary-button"
-          :disabled="placingOrder"
-        >
-          {{
-            placingOrder
-              ? 'Placing order...'
-              : `Place order · ₹${cart.total}`
-          }}
+        <button type="submit" class="primary-button" :disabled="placingOrder || !verified">
+          {{ placingOrder ? 'Placing order...' : `Place order · ₹${cart.total}` }}
         </button>
-
-        <p class="demo-note">Sprint 1 · Demo order placement</p>
       </aside>
     </form>
   </main>

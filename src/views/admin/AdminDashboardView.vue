@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
+import {ApiError,message} from '../rider/localData'
 import { useRouter } from 'vue-router'
 import { useAdminSession } from '../../stores/adminSession'
 import Icon from '../../components/admin/AdminIcon.vue'
@@ -10,7 +11,7 @@ import RiderDirectory from './RiderDirectory.vue'
 import OrderDirectory from './OrderDirectory.vue'
 import AnalyticsView from './AnalyticsView.vue'
 import { canCancel, cancellationKey, effectiveStatus, readCancellations, summarize } from './orderDetails'
-import { riders, riderStatus, riderOnline } from './riders'
+import { directoryRiders, registeredRiders, riderStatus, riderOnline } from './riders'
 import { restaurants, status } from './restaurants'
 const focusId = ref('')
 const session = useAdminSession(),
@@ -61,9 +62,12 @@ function updateReview(id: string, state: string, reason: string) {
   localStorage.setItem(key, JSON.stringify(decisions.value))
   localStorage.setItem(key + '.notes', JSON.stringify(notes.value))
 }
-const pending = computed(() =>
-  applications.filter((a) => !decisions.value[a.id]),
-)
+const pending = computed(() => [
+  ...registeredRiders.value
+    .filter(r => r.initial === 'Pending')
+    .map(r => ({ id: r.id, kind: 'Riders', name: r.name })),
+  ...applications.filter(a => a.kind!=='Riders'&&!decisions.value[a.id]),
+])
 const entries = computed(() =>
   overview.value
     ? pending.value.slice(0, 3)
@@ -87,15 +91,15 @@ const cards = computed(() => [
       restaurants.filter((r) => status(r, decisions.value) === 'Active').length,
     ),
   ],
-  ['Bike', 'Active riders', String(riders.filter((r) => riderStatus(r, decisions.value) === 'Active').length)],
+  ['Bike', 'Active riders', String(directoryRiders.value.filter((r) => riderStatus(r, decisions.value) === 'Active').length)],
 ])
 const riderCards = computed(() => [
-  ['Bike', 'Total riders', String(riders.length)],
-  ['Package', 'Pending', String(riders.filter((r) => riderStatus(r, decisions.value) === 'Pending').length)],
-  ['Bike', 'Active', String(riders.filter((r) => riderStatus(r, decisions.value) === 'Active').length)],
-  ['ChartColumn', 'Online', String(riders.filter((r) => riderOnline(r, decisions.value)).length)],
+  ['Bike', 'Total riders', String(directoryRiders.value.length)],
+  ['Package', 'Pending', String(directoryRiders.value.filter((r) => riderStatus(r, decisions.value) === 'Pending').length)],
+  ['Bike', 'Active', String(directoryRiders.value.filter((r) => riderStatus(r, decisions.value) === 'Active').length)],
+  ['ChartColumn', 'Online', String(directoryRiders.value.filter((r) => riderOnline(r, decisions.value)).length)],
 ])
-function review(a: (typeof applications)[number]) {
+function review(a: { id: string; kind: string }) {
   go(a.kind === 'Restaurants' ? 'Restaurants' : 'Riders')
   focusId.value = a.id
 }
@@ -112,9 +116,16 @@ function resetReviews() {
   localStorage.removeItem(key + '.notes')
   localStorage.removeItem(key)
 }
-function logout() {
-  session.logout()
-  router.replace('/admin/login')
+const syncError=ref('')
+let timer:number|undefined
+async function load(){
+ try{await session.refresh();syncError.value=''}
+ catch(e){syncError.value=message(e);if(e instanceof ApiError&&[401,403].includes(e.status)){session.clear();await router.replace('/admin/login')}}
+}
+onMounted(()=>{void load();timer=window.setInterval(load,6000)})
+onUnmounted(()=>window.clearInterval(timer))
+async function logout() {
+ try{await session.logout();await router.replace('/admin/login')}catch(e){syncError.value=message(e)}
 }
 </script>
 <template>
@@ -161,7 +172,7 @@ function logout() {
           <Icon name="Menu" />
         </button>
         <h1>{{ overview ? 'Operations Command Center' : page }}</h1>
-        <span class="demo">Demo data</span>
+        <span class="demo">{{page==='Riders'?'Rider operations':'Sample reporting'}}</span>
       </header>
       <template v-if="overview">
         <div class="cards">
@@ -186,12 +197,10 @@ function logout() {
           <i><Icon :name="icon!" /></i><div>{{ label }}<strong>{{ value }}</strong></div>
         </article>
       </div>
+      <p role="alert" v-if="syncError">{{syncError}}</p>
       <RiderDirectory
         v-if="page === 'Riders'"
         :focus-id="focusId"
-        :decisions="decisions"
-        :notes="notes"
-        @change="updateReview"
       />
       <div class="panels" :class="{ split: overview }">
         <section v-if="overview">
@@ -282,7 +291,7 @@ function logout() {
             {{ d }} days
           </option>
         </select>
-        <p>Review decisions are saved in this browser.</p>
+        <p>Restaurant sample reviews are saved in this browser. Rider reviews use the delivery service.</p>
         <button
           class="outline"
           :disabled="!Object.keys(decisions).length"

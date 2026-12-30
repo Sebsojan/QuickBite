@@ -1,5 +1,5 @@
 import { orders, type OrderStatus } from './adminDemo'
-import { riders } from './riders'
+
 
 export type Order = (typeof orders)[number]
 export type Cancellation = { reason: string; at: string }
@@ -31,7 +31,7 @@ const meals: Record<string, string> = {
   'Wok & Roll': 'Veg noodles', 'The Pantry': 'Grilled sandwich',
   'Café Mint': 'Pasta', 'Bombay Street': 'Chicken roll',
 }
-const assigned = riders.filter(r => r.initial === 'Active')
+
 export function orderDetails(order: Order, state: OrderStatus, cancellation?: Cancellation) {
   const original = orders.find(o => o.id === order.id) ?? order
   const index = Math.abs(Number(order.id.slice(2)))
@@ -46,7 +46,7 @@ export function orderDetails(order: Order, state: OrderStatus, cancellation?: Ca
     ? method === 'Cash on delivery' ? 'No payment collected' : 'Refund to review (demo)'
     : method === 'Cash on delivery' && state !== 'Delivered' ? 'Due on delivery' : 'Paid (demo)'
   const rider = original.status === 'Delivered' || original.status === 'On the way'
-    ? assigned[index % assigned.length]?.name ?? 'Assigned rider' : 'Not assigned'
+    ? 'Assigned rider' : 'Not assigned'
   const steps = ['Placed', 'Preparing', 'Picked up', 'On the way', 'Delivered']
   const reached = original.status === 'Delivered' ? 4 : original.status === 'On the way' ? 3 : original.status === 'Preparing' ? 1 : 0
   const timeline = steps.map((label, i) => ({

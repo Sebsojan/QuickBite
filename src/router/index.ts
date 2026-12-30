@@ -243,20 +243,25 @@ const router = createRouter({
       path: '/admin/login',
       name: 'admin-login',
       component: () => import('../views/admin/AdminLoginView.vue'),
-      beforeEnter: () => {
-        if (useAdminSession().active) return '/admin/dashboard'
+      beforeEnter: async () => {
+        if (await useAdminSession().restore()) return '/admin/dashboard'
       },
     },
     {
       path: '/admin/dashboard',
       name: 'admin-dashboard',
       component: () => import('../views/admin/AdminDashboardView.vue'),
-      beforeEnter: () => {
-        if (!useAdminSession().active) return '/admin/login'
+      beforeEnter: async () => {
+        if (!(await useAdminSession().restore())) return '/admin/login'
       },
     },
 
     // Rider routes
+    {
+      path: '/rider/register',
+      name: 'RiderRegister',
+      component: RiderAuthView,
+    },
     {
       path: '/rider/login',
       name: 'RiderLogin',
@@ -270,7 +275,8 @@ const router = createRouter({
     },
   ],
 })
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
+  if (to.meta.requiresRider) { try { await useRiderStore().restore() } catch { return { name: "RiderLogin" } } }
   // Customer authentication guard
   if (
     to.meta.requiresCustomerAuth &&

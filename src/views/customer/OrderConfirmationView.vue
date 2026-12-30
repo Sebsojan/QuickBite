@@ -57,7 +57,7 @@ const order = computed(() =>
     {{
       order.paymentMethod === 'Cash on delivery'
         ? 'Pay on delivery'
-        : 'Simulated payment authorized'
+        : 'Previous payment method'
     }}
   </strong>
 </div>
@@ -86,7 +86,7 @@ const order = computed(() =>
 
     <section v-else class="confirmation-card">
       <h1>Order Not Found</h1>
-      <p>This order may not exist in the current demo session.</p>
+      <p>This order may not exist in the current session.</p>
       <RouterLink to="/" class="primary-button">Back to Home</RouterLink>
     </section>
   </main>

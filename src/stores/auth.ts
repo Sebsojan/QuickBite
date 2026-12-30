@@ -1,3 +1,4 @@
+import {api} from '../views/rider/localData'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import type { Customer } from '../types'
@@ -194,6 +195,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function logout() {
+    void api("customer/logout").catch(()=>{})
     currentUser.value = null
   }
 

@@ -1,67 +1,22 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { useAdminSession } from '../../stores/adminSession'
-
-const router = useRouter()
-const session = useAdminSession()
-const email = ref('')
-const password = ref('')
-const visible = ref(false)
-const remember = ref(false)
-const help = ref(false)
-const error = ref('')
-
-function submit() {
-  if (!session.login(email.value, password.value, remember.value)) {
-    error.value = 'Incorrect email or password. Try again or open Forgot password? for demo access.'
-    return
-  }
-  password.value = ''
-  router.replace('/admin/dashboard')
-}
+import {useRouter} from 'vue-router'
+import EmailCheck from '../rider/EmailCheck.vue'
+const router=useRouter()
 </script>
-
 <template>
   <main class="login">
     <div class="scene">
       <img src="../../assets/admin/logo.webp" alt="QuickBite" />
     </div>
     <section>
-      <form @submit.prevent="submit" @input="error = ''">
-        <svg class="lock" viewBox="0 0 24 24" aria-hidden="true">
+      <form @submit.prevent><svg class="lock" viewBox="0 0 24 24" aria-hidden="true">
           <rect x="4" y="10" width="16" height="12" rx="3"/>
           <path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3"/>
           <circle cx="12" cy="15" r=".7"/>
         </svg>
         <h1>Admin sign in</h1>
-        <label for="email">Email</label>
-        <input id="email" v-model.trim="email" type="email" required autocomplete="username"
-          placeholder="Enter your email" />
-        <label for="password">Password</label>
-        <div class="secret">
-          <input id="password" v-model="password" :type="visible ? 'text' : 'password'"
-            required autocomplete="current-password" placeholder="Enter your password" />
-          <button type="button" :aria-label="visible ? 'Hide password' : 'Show password'"
-            @click="visible = !visible">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/>
-              <circle cx="12" cy="12" r="3"/>
-              <path v-if="visible" d="M3 3l18 18"/>
-            </svg>
-          </button>
-        </div>
-        <div class="options">
-          <label><input type="checkbox" v-model="remember" />Remember me</label>
-          <button type="button" :aria-expanded="help" aria-controls="help" @click="help = !help">
-            Forgot password?
-          </button>
-        </div>
-        <p id="help" v-show="help">Demo only. Use <b>admin@quickbite.test</b> with <b>Demo@105</b>.
-          Password reset is unavailable in this demo.</p>
-        <p role="alert" v-if="error">{{ error }}</p>
-        <button class="submit" type="submit">Sign in</button>
-        <footer>Authorized staff only</footer>
+        <EmailCheck role="admin" @verified="router.replace('/admin/dashboard')"/>
+<footer>Authorized staff only</footer>
       </form>
     </section>
   </main>

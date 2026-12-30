@@ -40,3 +40,10 @@ __screenshots__/
 
 # Automated test reports
 test-results/
+
+# Delivery service secrets and local database
+rider-api/*.key
+rider-api/*.sqlite*
+rider-api/*.env
+!rider-api/example.env
+rider-api/.env*

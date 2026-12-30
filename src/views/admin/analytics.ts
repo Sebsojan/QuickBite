@@ -1,7 +1,7 @@
 import { days, type OrderStatus } from './adminDemo'
 import { type Order } from './orderDetails'
 import { restaurants, status } from './restaurants'
-import { riders, riderStatus, riderOnline } from './riders'
+import { directoryRiders, riderStatus, riderOnline } from './riders'
 
 export const statusColors: Record<OrderStatus, string> = {
   Delivered: '#35cb87', Pending: '#f6bf58', Preparing: '#f09350',
@@ -35,7 +35,7 @@ export function report(orders: Order[], decisions: Record<string, string>, range
   const total = selected.length
   const restaurantRanking = [...groups.values()].sort((a,b) => b.delivered - a.delivered || b.revenue - a.revenue || a.name.localeCompare(b.name))
   const riderCounts: Record<string, number> = { Online: 0, Offline: 0, Pending: 0, Suspended: 0, Rejected: 0 }
-  for (const r of riders) {
+  for (const r of directoryRiders.value) {
     const state = riderStatus(r, decisions)
     const category = state === 'Active' ? (riderOnline(r, decisions) ? 'Online' : 'Offline') : state
     if (category in riderCounts) riderCounts[category]!++
@@ -51,7 +51,7 @@ export function report(orders: Order[], decisions: Record<string, string>, range
     completion: percent(counts.Delivered, total),
     cancellation: percent(counts.Cancelled, total),
     activeRiders: riderCounts.Online! + riderCounts.Offline!,
-    totalRiders: riders.length,
+    totalRiders: directoryRiders.value.length,
     totalRestaurants: restaurants.length,
   }
 }

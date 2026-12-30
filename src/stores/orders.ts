@@ -1,15 +1,12 @@
+import { api } from '../views/rider/localData'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import type {
-  DeliveryAddress,
-  Order,
-  OrderStatus,
-  PaymentMethod,
-} from '../types'
+import type { DeliveryAddress, Order, OrderStatus, PaymentMethod } from '../types'
 import { useCartStore } from './cart'
 import { useAuthStore } from './auth'
 
 type CustomerOrder = Order & {
+  live?: boolean
   customerId: string
 }
 export const trackingSteps: OrderStatus[] = [
@@ -28,9 +25,7 @@ const ORDERS_KEY = 'quickbite:customer-orders:v1'
 
 function restoreOrders(): CustomerOrder[] {
   try {
-    const saved = JSON.parse(
-      localStorage.getItem(ORDERS_KEY) ?? '[]',
-    )
+    const saved = JSON.parse(localStorage.getItem(ORDERS_KEY) ?? '[]')
 
     if (!Array.isArray(saved)) return []
 
@@ -50,42 +45,39 @@ export const useOrdersStore = defineStore('orders', () => {
   const auth = useAuthStore()
   const allOrders = ref<CustomerOrder[]>(restoreOrders())
 
-watch(
-  allOrders,
-  (value) => {
-    try {
-      localStorage.setItem(
-        ORDERS_KEY,
-        JSON.stringify(value),
-      )
-    } catch {
-      // Continue with in-memory orders.
-    }
-  },
-  { deep: true, flush: 'sync' },
-)
+  watch(
+    allOrders,
+    (value) => {
+      try {
+        localStorage.setItem(ORDERS_KEY, JSON.stringify(value))
+      } catch {
+        // Continue with in-memory orders.
+      }
+    },
+    { deep: true, flush: 'sync' },
+  )
 
   const orders = computed(() => {
     const customerId = auth.currentUser?.id
 
     if (!customerId) return []
 
-    return allOrders.value.filter(
-      (order) => order.customerId === customerId,
-    )
+    return allOrders.value.filter((order) => order.customerId === customerId)
   })
 
   function createOrder(
-  address: DeliveryAddress,
-  paymentMethod: PaymentMethod = 'Cash on delivery',
-): Order | null {
+    address: DeliveryAddress,
+    paymentMethod: PaymentMethod = 'Cash on delivery',
+    liveId?: string,
+  ): Order | null {
     const cart = useCartStore()
     const customer = auth.currentUser
 
     if (!customer || cart.items.length === 0) return null
 
     const order: CustomerOrder = {
-      id: `QB-${Date.now()}`,
+      id: liveId || `QB-${Date.now()}`,
+      live: Boolean(liveId),
       customerId: customer.id,
 
       items: cart.items.map((item) => ({
@@ -98,9 +90,9 @@ watch(
       total: cart.total,
       address: { ...address },
       status: 'Placed',
-statusUpdatedAt: new Date().toISOString(),
-paymentMethod,
-createdAt: new Date().toISOString(),
+      statusUpdatedAt: new Date().toISOString(),
+      paymentMethod,
+      createdAt: new Date().toISOString(),
     }
 
     allOrders.value.unshift(order)
@@ -110,98 +102,111 @@ createdAt: new Date().toISOString(),
   }
 
   function getOrderById(orderId: string) {
-    return orders.value.find(
-      (order) => order.id === orderId,
-    )
+    return orders.value.find((order) => order.id === orderId)
   }
   function advanceOrder(orderId: string) {
-  const order = getOrderById(orderId)
+    const order = getOrderById(orderId)
 
-  if (!order || !isActiveOrder(order.status)) return
+    if (!order || order.live || !isActiveOrder(order.status)) return
 
-  const index = trackingSteps.indexOf(order.status)
-  const nextStatus = trackingSteps[index + 1]
+    const index = trackingSteps.indexOf(order.status)
+    const nextStatus = trackingSteps[index + 1]
 
-  if (!nextStatus) return
+    if (!nextStatus) return
 
-  order.status = nextStatus
-  order.statusUpdatedAt = new Date().toISOString()
+    order.status = nextStatus
+    order.statusUpdatedAt = new Date().toISOString()
 
-  if (nextStatus === 'Delivered') {
-    delete order.demoNextUpdateAt
-  } else if (order.demoNextUpdateAt) {
-    order.demoNextUpdateAt = Date.now() + 5000
-  }
-}
-
-function startSimulation(orderId: string) {
-  const order = getOrderById(orderId)
-
-  if (!order || !isActiveOrder(order.status)) return
-
-  order.demoNextUpdateAt = Date.now() + 5000
-}
-
-function pauseSimulation(orderId: string) {
-  const order = getOrderById(orderId)
-
-  if (order) {
-    delete order.demoNextUpdateAt
-  }
-}
-
-function tickDemoOrders() {
-  const now = Date.now()
-
-  for (const order of orders.value) {
-    if (
-      isActiveOrder(order.status) &&
-      order.demoNextUpdateAt &&
-      now >= order.demoNextUpdateAt
-    ) {
-      advanceOrder(order.id)
+    if (nextStatus === 'Delivered') {
+      delete order.demoNextUpdateAt
+    } else if (order.demoNextUpdateAt) {
+      order.demoNextUpdateAt = Date.now() + 5000
     }
   }
-}
 
-function cancelOrder(orderId: string) {
-  const order = getOrderById(orderId)
+  function startSimulation(orderId: string) {
+    const order = getOrderById(orderId)
 
-  if (
-    !order ||
-    !['Placed', 'Confirmed'].includes(order.status)
-  ) {
-    return false
+    if (!order || order.live || !isActiveOrder(order.status)) return
+
+    order.demoNextUpdateAt = Date.now() + 5000
   }
 
-  order.status = 'Cancelled'
-  order.statusUpdatedAt = new Date().toISOString()
+  function pauseSimulation(orderId: string) {
+    const order = getOrderById(orderId)
 
-  delete order.demoNextUpdateAt
+    if (order) {
+      delete order.demoNextUpdateAt
+    }
+  }
 
-  return true
-}
+  function tickDemoOrders() {
+    const now = Date.now()
 
-function rejectDemoOrder(orderId: string) {
-  const order = getOrderById(orderId)
+    for (const order of orders.value) {
+      if (isActiveOrder(order.status) && order.demoNextUpdateAt && now >= order.demoNextUpdateAt) {
+        advanceOrder(order.id)
+      }
+    }
+  }
 
-  if (!order || order.status !== 'Placed') return
+  function cancelOrder(orderId: string) {
+    const order = getOrderById(orderId)
 
-  order.status = 'Rejected'
-  order.statusUpdatedAt = new Date().toISOString()
+    if (!order || order.live || !['Placed', 'Confirmed'].includes(order.status)) {
+      return false
+    }
 
-  delete order.demoNextUpdateAt
-}
+    order.status = 'Cancelled'
+    order.statusUpdatedAt = new Date().toISOString()
 
+    delete order.demoNextUpdateAt
+
+    return true
+  }
+
+  function rejectDemoOrder(orderId: string) {
+    const order = getOrderById(orderId)
+
+    if (!order || order.live || order.status !== 'Placed') return
+
+    order.status = 'Rejected'
+    order.statusUpdatedAt = new Date().toISOString()
+
+    delete order.demoNextUpdateAt
+  }
+
+  let syncing = false
+  async function syncOrders() {
+    const email = auth.currentUser?.email
+    if (syncing || !email || !orders.value.some((o) => o.live && isActiveOrder(o.status))) return
+    syncing = true
+    try {
+      const { jobs } = await api<{ jobs: { id: string; status: OrderStatus }[] }>('customer/statuses', {
+        email,
+      })
+      if (email !== auth.currentUser?.email) return
+      for (const j of jobs) {
+        const o = getOrderById(j.id)
+        if (o?.live && o.status !== j.status && isActiveOrder(o.status)) {
+          o.status = j.status
+          o.statusUpdatedAt = new Date().toISOString()
+        }
+      }
+    } finally {
+      syncing = false
+    }
+  }
   return {
-  orders,
-  createOrder,
-  getOrderById,
-  advanceOrder,
-  startSimulation,
-  pauseSimulation,
-  tickDemoOrders,
-  cancelOrder,
-  rejectDemoOrder,
-}
+    syncOrders,
+    orders,
+    createOrder,
+    getOrderById,
+    advanceOrder,
+    startSimulation,
+    pauseSimulation,
+    tickDemoOrders,
+    cancelOrder,
+    rejectDemoOrder,
+  }
 })
