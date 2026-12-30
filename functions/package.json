@@ -1,0 +1,31 @@
+{
+  "name": "quickbite-functions",
+  "version": "0.1.0",
+  "private": true,
+  "description": "QuickBite local Azure Functions starter for the Sprint 2 order handoff",
+  "main": "dist/index.js",
+  "engines": {
+    "node": "^22.18.0 || ^24.12.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && jest --runInBand",
+    "demo": "npm run build && node local/demo.cjs",
+    "start": "npm run build && func start",
+    "smoke": "node local/demo.cjs --host"
+  },
+  "dependencies": {
+    "@azure/functions": "4.17.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "jest": "30.2.0",
+    "typescript": "5.9.3"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testMatch": [
+      "<rootDir>/test/**/*.cjs"
+    ]
+  }
+}

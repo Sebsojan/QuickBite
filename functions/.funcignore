@@ -1,0 +1,11 @@
+.git*
+.vscode/
+local.settings*.json
+.env*
+test/
+local/
+coverage/
+*.log
+**/*.ts
+README.md
+API.md
