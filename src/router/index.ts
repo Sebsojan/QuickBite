@@ -258,6 +258,11 @@ const router = createRouter({
 
     // Rider routes
     {
+      path: '/rider/register',
+      name: 'RiderRegister',
+      component: RiderAuthView,
+    },
+    {
       path: '/rider/login',
       name: 'RiderLogin',
       component: RiderAuthView,
@@ -270,7 +275,15 @@ const router = createRouter({
     },
   ],
 })
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
+  if (to.meta.requiresRider) {
+    try {
+      await useRiderStore().restore()
+    } catch {
+      return { name: 'RiderLogin' }
+    }
+  }
+
   // Customer authentication guard
   if (
     to.meta.requiresCustomerAuth &&

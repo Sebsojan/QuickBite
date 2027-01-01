@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdminSession } from '../../stores/adminSession'
 import Icon from '../../components/admin/AdminIcon.vue'
@@ -12,6 +12,11 @@ import AnalyticsView from './AnalyticsView.vue'
 import { canCancel, cancellationKey, effectiveStatus, readCancellations, summarize } from './orderDetails'
 import { riders, riderStatus, riderOnline } from './riders'
 import { restaurants, status } from './restaurants'
+import { preview as riderPreview } from '../../services/riderClient'
+
+const PreviewReview = import.meta.env.DEV && riderPreview
+  ? defineAsyncComponent(() => import('../rider/RiderApprovalQueue.vue'))
+  : null
 const focusId = ref('')
 const session = useAdminSession(),
   router = useRouter()
@@ -181,13 +186,14 @@ function logout() {
         :notes="notes"
         @change="updateReview"
       />
-      <div v-if="page === 'Riders'" class="cards">
+      <PreviewReview v-if="page === 'Riders' && PreviewReview" />
+      <div v-if="page === 'Riders' && !PreviewReview" class="cards">
         <article v-for="[icon, label, value] in riderCards" :key="label">
           <i><Icon :name="icon!" /></i><div>{{ label }}<strong>{{ value }}</strong></div>
         </article>
       </div>
       <RiderDirectory
-        v-if="page === 'Riders'"
+        v-if="page === 'Riders' && !PreviewReview"
         :focus-id="focusId"
         :decisions="decisions"
         :notes="notes"

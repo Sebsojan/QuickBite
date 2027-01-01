@@ -40,3 +40,6 @@ __screenshots__/
 
 # Automated test reports
 test-results/
+
+# Ignore leftover local files from the former standalone rider service.
+/rider-api/

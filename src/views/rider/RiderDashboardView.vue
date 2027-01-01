@@ -1,531 +1,983 @@
-
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRiderStore } from '../../stores/rider'
+import { message, requireRiderClient, preview, sampleCode } from '../../services/riderClient'
+import { money, today, sum, stages, display, type Job } from './dispatch'
+import RiderWallet from './RiderWallet.vue'
+import Brand from './RiderBrand.vue'
+import Icon from './RiderIcon.vue'
+import './rider.css'
 
-const router = useRouter()
-const riderStore = useRiderStore()
-
-const nextStatus = computed(() => {
-  if (!riderStore.activeDelivery) return null
-
-  switch (riderStore.activeDelivery.status) {
-    case 'accepted':
-      return 'picked-up'
-    case 'picked-up':
-      return 'on-the-way'
-    case 'on-the-way':
-      return 'delivered'
-    default:
-      return null
-  }
+const nav = [
+  ['Overview', 'layout-dashboard'],
+  ['Deliveries', 'package'],
+  ['History', 'history'],
+  ['Earnings', 'wallet'],
+  ['Payouts', 'arrow-up-right'],
+  ['Profile', 'user-round'],
+  ['Settings', 'settings'],
+  ['Support', 'headset'],
+] as const
+type Tab = (typeof nav)[number][0]
+const page = ref<Tab>('Overview'),
+  router = useRouter(),
+  store = useRiderStore()
+const r = computed(() => store.rider)
+const note = ref(''),
+  posting = ref(false),
+  pin = ref(''),
+  menuOpen = ref(false),
+  alertsOpen = ref(false),
+  filter = ref(''),
+  issue = ref('')
+const alerts = ref(localStorage.getItem('qb.rider.alerts') !== 'off')
+const activeJob = computed(() => store.board?.task)
+const requests = computed(() => store.board?.offers || [])
+const orders = computed(() => store.board?.history || [])
+const history = computed(() =>
+  orders.value.filter((j) =>
+    (j.id + j.city + j.restaurant).toLowerCase().includes(filter.value.toLowerCase()),
+  ),
+)
+const todays = computed(() =>
+  orders.value.filter((j) => today(j.finished) === today(store.board?.serverTime)),
+)
+const duration = computed(() => {
+  const minutes = Math.floor(
+    Math.max(0, (store.board?.serverTime || 0) - (r.value?.since || 0)) / 60000,
+  )
+  return r.value?.since ? Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm' : 'Offline'
 })
-
-const nextStatusLabel = computed(() => {
-  switch (nextStatus.value) {
-    case 'picked-up':
-      return 'Mark as Picked Up'
-    case 'on-the-way':
-      return 'Start Delivery'
-    case 'delivered':
-      return 'Mark as Delivered'
-    default:
-      return ''
+const stats = computed(
+  () =>
+    [
+      ['Today’s earnings', money(sum(todays.value)), 'wallet', 'mint'],
+      ['Completed today', todays.value.length, 'package-check', 'rose'],
+      ['Total deliveries', orders.value.length, 'bike', 'amber'],
+      ['Online time', duration.value, 'clock-3', 'blue'],
+    ] as const,
+)
+const labels = [
+  'Arrived at restaurant',
+  'Picked up',
+  'Start delivery',
+  'Arrived at customer',
+  'Confirm delivery',
+]
+const step = computed(() => stages.findIndex((s) => s === activeJob.value?.stage))
+function goto(p: Tab) {
+  page.value = p
+  alertsOpen.value = false
+  menuOpen.value = false
+  note.value = ''
+}
+async function refresh() {
+  await store.restore()
+  if (!store.isAuthenticated) await router.replace('/rider/login')
+}
+async function perform(action: string, id = '') {
+  if (posting.value) return
+  posting.value = true
+  note.value = ''
+  try {
+    const client = await requireRiderClient()
+    switch (action) {
+      case 'online':
+        await client.setOnline(!store.isOnline)
+        break
+      case 'claim':
+        await client.claim(id)
+        break
+      case 'decline':
+        await client.decline(id)
+        break
+      case 'support':
+        await client.support(issue.value)
+        break
+      case 'advance': {
+        const next = stages[step.value + 1]
+        if (!next) throw Error('No further delivery step.')
+        await client.advance(id, next, pin.value)
+        break
+      }
+      default:
+        throw Error('Payouts require the shared service.')
+    }
+    if (action === 'advance') {
+      pin.value = ''
+      if (step.value === 4) note.value = 'Delivery confirmed. Earnings updated.'
+    }
+    if (action === 'support') {
+      issue.value = ''
+      note.value = 'Preview only. This message stays in the current tab.'
+    }
+    if (action === 'online')
+      note.value = store.isOnline ? 'You’re offline.' : 'You’re online. Looking for nearby orders.'
+  } catch (e) {
+    note.value = message(e)
+  } finally {
+    try {
+      await refresh()
+    } catch (e) {
+      note.value = message(e)
+    }
+    posting.value = false
   }
+}
+function advance(j: Job) {
+  return perform('advance', j.id)
+}
+async function signout() {
+  try {
+    await store.logout()
+    await router.replace('/rider/login')
+  } catch (e) {
+    note.value = message(e)
+  }
+}
+function updateAlerts() {
+  alerts.value = !alerts.value
+  localStorage.setItem('qb.rider.alerts', alerts.value ? 'on' : 'off')
+}
+let timer: number | undefined
+onMounted(() => {
+  timer = window.setInterval(() => {
+    if (store.board && !document.hidden) store.board.serverTime = Date.now()
+  }, 15000)
 })
-
-function updateStatus() {
-  if (nextStatus.value) {
-    riderStore.updateDeliveryStatus(nextStatus.value)
-  }
-}
-
-function logout() {
-  riderStore.logout()
-  router.push('/rider/login')
-}
-
-function statusText(status: string) {
-  switch (status) {
-    case 'accepted':
-      return 'Accepted'
-    case 'picked-up':
-      return 'Picked Up'
-    case 'on-the-way':
-      return 'On the Way'
-    case 'delivered':
-      return 'Delivered'
-    default:
-      return status
-  }
-}
+onUnmounted(() => window.clearInterval(timer))
 </script>
-
 <template>
-  <div class="dashboard">
-    <!-- Navigation Bar -->
-    <header class="navbar">
-      <h2 class="brand">
-        <span class="brand-q">Q</span><span class="brand-text">uickBite</span>
-        <span class="rider-label">Rider</span>
-      </h2>
-
-      <div class="profile">
-        <span class="profile-name">
-          {{ riderStore.rider?.name || 'Rider' }}
-        </span>
-        <button class="logout-btn" @click="logout">
-          Logout
+  <main v-if="r && store.isAuthenticated" class="qb-rider dash">
+    <header class="top">
+      <div class="wrap row between">
+        <button class="home" aria-label="Rider overview" @click="goto('Overview')">
+          <Brand />
         </button>
+        <div class="row">
+          <button
+            class="icon-btn bell"
+            aria-label="Notifications"
+            @click="alertsOpen = !alertsOpen"
+          >
+            <Icon name="bell" /><i v-if="alerts && requests.length" />
+          </button>
+          <button aria-label="Open profile" class="avatar" @click="goto('Profile')">
+            <img v-if="store.avatar" :src="store.avatar" alt="Profile photo" />
+          </button>
+          <button
+            class="icon-btn menu"
+            aria-label="Toggle menu"
+            :aria-expanded="menuOpen"
+            @click="menuOpen = !menuOpen"
+          >
+            <Icon :name="menuOpen ? 'x' : 'menu'" />
+          </button>
+        </div>
+
+        <div v-if="alertsOpen" class="notices card">
+          {{
+            !alerts
+              ? 'Alerts are off'
+              : activeJob
+                ? 'You have a delivery in progress.'
+                : requests.length + ' available orders'
+          }}
+        </div>
       </div>
     </header>
-
-    <main class="container">
-      <!-- Welcome and Availability -->
-      <section class="welcome">
-        <div>
-          <h1>
-            Hello, {{ riderStore.rider?.name || 'Rider' }}!
-          </h1>
-          <p>Ready for your next delivery?</p>
-        </div>
-
-        <div class="availability">
-          <span>Availability:</span>
-
-          <button
-            :class="riderStore.isOnline ? 'online' : 'offline'"
-            @click="riderStore.toggleAvailability()"
-          >
-            {{ riderStore.isOnline ? 'Online' : 'Offline' }}
-          </button>
-        </div>
-      </section>
-
-      <!-- Statistics -->
-      <section class="stats">
-        <div class="stat-card">
-          <h3>Available Requests</h3>
-          <h1>{{ riderStore.availableDeliveries.length }}</h1>
-        </div>
-
-        <div class="stat-card">
-          <h3>Completed Deliveries</h3>
-          <h1>{{ riderStore.completedDeliveries }}</h1>
-        </div>
-
-        <div class="stat-card">
-          <h3>Current Status</h3>
-          <h1 class="status-value">
-            {{ riderStore.isOnline ? 'Online' : 'Offline' }}
-          </h1>
-        </div>
-      </section>
-
-      <!-- Active Delivery -->
-      <section class="section">
-        <h2>Active Delivery</h2>
-
-        <div v-if="riderStore.activeDelivery" class="delivery-card">
-          <div class="card-heading">
-            <h3>{{ riderStore.activeDelivery.restaurantName }}</h3>
-            <span class="status-badge">
-              {{ statusText(riderStore.activeDelivery.status) }}
-            </span>
-          </div>
-
-          <p>
-            <strong>Restaurant Address:</strong>
-            {{ riderStore.activeDelivery.restaurantAddress }}
-          </p>
-
-          <p>
-            <strong>Customer:</strong>
-            {{ riderStore.activeDelivery.customerName }}
-          </p>
-
-          <p>
-            <strong>Delivery Address:</strong>
-            {{ riderStore.activeDelivery.customerAddress }}
-          </p>
-
-          <p>
-            <strong>Items:</strong>
-            {{ riderStore.activeDelivery.items }}
-          </p>
-
-          <div class="delivery-info">
-            <span>Distance: {{ riderStore.activeDelivery.distance }}</span>
-            <span>Amount: ₹{{ riderStore.activeDelivery.amount }}</span>
-          </div>
-
-          <button
-            v-if="nextStatus"
-            class="action-btn"
-            @click="updateStatus"
-          >
-            {{ nextStatusLabel }}
-          </button>
-        </div>
-
-        <div v-else class="empty">
-          <p>You don't have an active delivery right now.</p>
-        </div>
-      </section>
-
-      <!-- Available Delivery Requests -->
-      <section class="section">
-        <h2>Available Delivery Requests</h2>
-
-        <div
-          v-if="riderStore.availableDeliveries.length > 0"
-          class="requests-grid"
+    <div class="wrap layout">
+      <nav :class="{ open: menuOpen }" aria-label="Rider navigation">
+        <button
+          v-for="[p, icon] in nav"
+          :key="p"
+          :aria-current="page === p ? 'page' : undefined"
+          @click="goto(p)"
         >
-          <div
-            v-for="delivery in riderStore.availableDeliveries"
-            :key="delivery.id"
-            class="delivery-card"
-          >
-            <h3>{{ delivery.restaurantName }}</h3>
-
-            <p>
-              <strong>Restaurant:</strong>
-              {{ delivery.restaurantAddress }}
+          <Icon :name="icon" />{{ p }}
+        </button>
+        <button class="logout" @click="signout"><Icon name="log-out" />Log out</button>
+      </nav>
+      <section class="content">
+        <p v-if="preview" class="muted">
+          Local preview · Sample orders only. GPS, payments and support are offline.
+        </p>
+        <div class="row between greeting">
+          <div>
+            <h1>{{ page === 'Overview' ? 'Hello, ' + r.name.split(' ')[0] + '.' : page }}</h1>
+            <p class="muted" v-if="page === 'Overview'">
+              {{
+                activeJob
+                  ? 'Your delivery is in progress.'
+                  : store.isOnline
+                    ? 'Ready for your next delivery.'
+                    : 'Go online to receive nearby deliveries.'
+              }}
             </p>
-
-            <p>
-              <strong>Customer:</strong>
-              {{ delivery.customerName }}
-            </p>
-
-            <p>
-              <strong>Delivery Address:</strong>
-              {{ delivery.customerAddress }}
-            </p>
-
-            <p>
-              <strong>Items:</strong>
-              {{ delivery.items }}
-            </p>
-
-            <div class="delivery-info">
-              <span>Distance: {{ delivery.distance }}</span>
-              <span>Amount: ₹{{ delivery.amount }}</span>
-            </div>
-
+          </div>
+          <div class="availability">
+            <span :class="{ green: store.isOnline }">{{
+              store.isOnline ? '● Online' : '○ Offline'
+            }}</span>
             <button
-              class="action-btn"
-              :disabled="!riderStore.isOnline || !!riderStore.activeDelivery"
-              @click="riderStore.acceptDelivery(delivery.id)"
+              class="power"
+              :key="String(store.isOnline)"
+              :class="{ on: store.isOnline }"
+              :aria-pressed="store.isOnline"
+              :disabled="posting || (!!activeJob && store.isOnline)"
+              @click="perform('online')"
             >
-              Accept Delivery
+              <svg
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path d="M12 3v9M6.2 6.2a8.5 8.5 0 1 0 11.6 0" />
+              </svg>
+              {{ store.isOnline ? 'Go offline' : 'Go online' }}
             </button>
           </div>
         </div>
-
-        <div v-else class="empty">
-          <p v-if="!riderStore.isOnline">
-            Go online to view available delivery requests.
+        <p class="note" v-if="note" role="status">{{ note }}</p>
+        <div class="stats" v-if="page === 'Overview'">
+          <div
+            v-for="[label, value, icon, color] in stats"
+            :key="label"
+            class="card metric"
+            :class="color"
+          >
+            <Icon :name="icon" :size="21" />
+            <p>{{ label }}</p>
+            <b>{{ value }}</b>
+          </div>
+        </div>
+        <button v-if="page === 'Overview'" class="payout-shortcut" @click="goto('Payouts')">
+          <Icon name="wallet" :size="21" />
+          <span>Weekly withdrawals</span>
+          <strong>View payouts <Icon name="arrow-right" :size="16" /></strong>
+        </button>
+        <template v-if="page === 'Overview' || page === 'Deliveries'">
+          <div class="row between sub">
+            <h2>{{ activeJob ? 'Current delivery' : 'Delivery requests' }}</h2>
+            <button class="link" @click="goto('Earnings')">View earnings →</button>
+          </div>
+          <div class="row location">
+            <Icon name="map-pin" :size="16" />{{
+              activeJob
+                ? 'Assigned to you'
+                : store.isOnline
+                  ? 'Sample pickup location'
+                  : 'Location sharing off'
+            }}
+          </div>
+          <div v-if="!activeJob && !requests.length" class="card empty">
+            <Icon :name="store.isOnline ? 'map-pin' : 'bike'" :size="44" />
+            <h3>{{ store.isOnline ? 'Looking for nearby orders' : 'You’re offline' }}</h3>
+            <p class="muted">
+              {{
+                store.isOnline
+                  ? 'No more sample requests. Reload to reset the preview.'
+                  : 'Tap Go online to start receiving orders.'
+              }}
+            </p>
+          </div>
+          <article class="card job" v-for="j in activeJob ? [activeJob] : requests" :key="j.id">
+            <div class="row jobhead">
+              <div class="tile"><Icon name="store" :size="24" /></div>
+              <div class="grow">
+                <h3>{{ j.restaurant }}</h3>
+                <p class="muted">{{ j.id }}</p>
+              </div>
+              <div class="pay">{{ money(j.fee) }}<small>Delivery fee</small></div>
+            </div>
+            <div class="stops">
+              <div>
+                <small>Pickup {{ j.km !== undefined ? ' · ' + j.km + ' km away' : '' }}</small
+                >{{ j.pickup }}
+              </div>
+              <div>
+                <small>Drop-off</small
+                ><template v-if="j.address"
+                  >{{ j.address.fullName }} ·
+                  <a class="link" :href="'tel:+91' + j.address.phone">{{
+                    j.address.phone
+                  }}</a><br />{{
+                    [
+                      j.address.house,
+                      j.address.street,
+                      j.address.landmark,
+                      j.city,
+                      j.address.state,
+                      j.address.pincode,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')
+                  }}</template
+                ><template v-else>{{ j.city }}</template>
+              </div>
+            </div>
+            <div class="row travel">
+              <span>{{ j.items }}</span> <b>Collect {{ money(j.bill) }} in cash</b>
+            </div>
+            <template v-if="activeJob">
+              <div class="row between step">
+                <b>{{ j.stage }}</b><span>Step {{ step + 1 }} of 6</span>
+              </div>
+              <progress :value="step + 1" max="6" />
+              <label v-if="j.stage === 'At customer'" class="field"
+                >{{
+                  preview
+                    ? 'Use the sample delivery code ' + sampleCode + '.'
+                    : 'Enter the customer’s delivery code.'
+                }}
+                <div class="ctrl">
+                  <input
+                    inputmode="numeric"
+                    autocomplete="off"
+                    maxlength="6"
+                    v-model.trim="pin"
+                    placeholder="6-digit delivery code"
+                  /></div
+              ></label>
+              <button
+                class="btn full"
+                :disabled="posting || (j.stage === 'At customer' && pin.length !== 6)"
+                @click="advance(j)"
+              >
+                {{ labels[step] }}
+              </button>
+            </template>
+            <div v-else class="row jobactions">
+              <button class="btn secondary" :disabled="posting" @click="perform('decline', j.id)">
+                Decline
+              </button>
+              <button class="btn grow" :disabled="posting" @click="perform('claim', j.id)">
+                Accept order
+              </button>
+            </div>
+          </article></template
+        >
+        <RiderWallet
+          v-else-if="page === 'Earnings' || page === 'Payouts'"
+          :payouts-only="page === 'Payouts'"
+          :busy="posting"
+          @perform="(action) => perform(action)"
+        />
+        <template v-else-if="page === 'History'"
+          ><label class="ctrl"
+            ><Icon name="search" /><input
+              v-model="filter"
+              placeholder="Search order, city or restaurant"
+          /></label>
+          <div v-for="j in history" :key="j.id" class="row between card line">
+            <div>
+              <b>{{ j.restaurant }} · {{ j.city }}</b>
+              <p class="muted">{{ j.id }} · {{ display(today(j.finished)) }}</p>
+            </div>
+            <strong class="green">+{{ money(j.fee) }}</strong>
+          </div>
+          <p v-if="!history.length" class="sub muted">No matching deliveries.</p></template
+        >
+        <div v-else-if="page === 'Profile'" class="card details">
+          <img class="avatar" :src="store.avatar" alt="Profile photo" />
+          <h2>{{ r.name }}</h2>
+          <p>{{ r.email }} · +91 {{ r.phone }}</p>
+          <p>{{ r.city }}, {{ r.state }}</p>
+          <p>{{ r.vehicle }} · {{ r.plate }}</p>
+          <p>Licence ending {{ r.licence.slice(-4) }} · Expires {{ r.expiry }}</p>
+          <p>{{ r.linked ? 'Bank account •••• ' + r.last4 : 'Bank account not linked' }}</p>
+          <button class="btn secondary" @click="signout">Log out</button>
+        </div>
+        <div v-else-if="page === 'Settings'" class="card details">
+          <h2>Location &amp; alerts</h2>
+          <p class="muted">
+            The local preview uses a sample location. Your device location stays private.
           </p>
-          <p v-else-if="riderStore.activeDelivery">
-            Complete your active delivery to accept another request.
-          </p>
-          <p v-else>
-            No delivery requests are currently available.
+          <label class="tick"
+            ><input type="checkbox" :checked="alerts" @change="updateAlerts" />Show new order
+            alerts</label
+          >
+        </div>
+        <div v-else class="card details">
+          <h2>Report an issue</h2>
+          <form @submit.prevent="perform('support')">
+            <label class="ctrl">
+              <textarea
+                v-model.trim="issue"
+                maxlength="500"
+                placeholder="Include your order or payout reference. Never include a code or bank details."
+                required
+                rows="4"
+              ></textarea>
+            </label>
+            <button class="btn" :disabled="posting">Send to support</button>
+          </form>
+          <p v-for="i in store.board?.issues" :key="i.id">
+            {{ display(today(i.created)) }} · {{ i.body }}
           </p>
         </div>
+        <footer>QuickBite Rider · All times in IST</footer>
       </section>
-    </main>
-  </div>
+    </div>
+  </main>
 </template>
-
 <style scoped>
-* {
-  box-sizing: border-box;
-}
-
-.dashboard {
-  min-height: 100vh;
-  width: 100%;
-  background: #f4f6f9;
-  color: #111111;
-  text-align: left;
-}
-
-/* QuickBite Branding */
-.brand {
-  margin: 0;
-  font-size: 26px;
-  font-weight: 800;
-}
-
-.brand-q {
-  color: #e31e24;
-  font-style: italic;
-}
-
-.brand-text {
-  color: #111111;
-  font-style: italic;
-}
-
-.rider-label {
-  margin-left: 8px;
-  color: #e31e24;
-  font-size: 16px;
-  font-style: italic;
-}
-
-/* Navigation */
-.navbar {
-  width: 100%;
-  padding: 18px 5%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 15px;
-  background: #ffffff;
-  box-shadow: 0 2px 8px #0000000d;
-}
-
-.profile {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.profile-name {
-  font-weight: 600;
-}
-
-.logout-btn {
-  padding: 9px 15px;
-  border: none;
-  border-radius: 7px;
-  background: #eeeeee;
-  color: #111111;
-  cursor: pointer;
-}
-
-.logout-btn:hover {
-  background: #dddddd;
-}
-
-/* Main Container */
-.container {
-  width: 100%;
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 30px 20px;
-}
-
-/* Welcome Section */
-.welcome {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 20px;
-  margin-bottom: 25px;
-}
-
-.welcome h1 {
-  margin: 0 0 7px;
-  font-size: 28px;
-}
-
-.welcome p {
-  margin: 0;
-  color: #777777;
-}
-
-/* Availability */
 .availability {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-weight: 600;
+  gap: 15px;
+  font-weight: 650;
+  font-size: 14px;
+  color: #b9bac2;
 }
-
-.online,
-.offline {
-  padding: 11px 18px;
-  border: none;
-  border-radius: 8px;
-  color: #ffffff;
-  font-weight: 700;
-  cursor: pointer;
+.availability .power {
+  padding: 14px 24px;
+  font-size: 16px;
+  font-weight: 800;
+  background: #52e6a5;
+  color: #062a1a;
+  border-radius: 16px;
+  box-shadow:
+    0 5px 0 #238055,
+    0 9px 22px #39dc891c;
+  animation: pop 0.53s ease-out;
+  transition: transform 0.15s;
 }
-
-.online {
-  background: #198754;
+.availability .power.on {
+  background: #fc4153;
+  color: #fff;
+  box-shadow:
+    0 5px 0 #a01a30,
+    0 9px 22px #ff30451c;
 }
-
-.offline {
-  background: #e31e24;
+.power:hover:enabled {
+  transform: translateY(-3px);
 }
-
-/* Statistics */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-  margin-bottom: 35px;
+.power:active:enabled {
+  transform: translateY(3px) scale(0.97);
 }
-
-.stat-card {
-  min-width: 0;
-  padding: 22px;
-  border-radius: 12px;
-  background: #ffffff;
-  box-shadow: 0 3px 12px #00000008;
+@keyframes pop {
+  0% {
+    transform: scale(0.92);
+  }
+  40% {
+    transform: translateY(-6px) scale(1.045);
+  }
+  65% {
+    transform: translateY(2px) scale(0.99);
+  }
+  85% {
+    transform: translateY(-2px);
+  }
+  100% {
+    transform: none;
+  }
 }
-
-.stat-card h3 {
-  margin: 0 0 12px;
-  color: #777777;
-  font-size: 15px;
+@media (prefers-reduced-motion: reduce) {
+  .availability .power {
+    animation: none;
+    transition: none;
+    transform: none !important;
+  }
 }
-
-.stat-card h1 {
-  margin: 0;
-  color: #e31e24;
-  font-size: 30px;
-}
-
-.stat-card .status-value {
-  font-size: 24px;
-}
-
-/* Delivery Sections */
-.section {
-  margin-bottom: 35px;
-}
-
-.section > h2 {
-  margin: 0 0 18px;
-  font-size: 21px;
-}
-
-.requests-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-}
-
-.delivery-card {
-  min-width: 0;
-  margin-bottom: 15px;
-  padding: 22px;
-  border-left: 4px solid #e31e24;
-  border-radius: 12px;
-  background: #ffffff;
-  box-shadow: 0 3px 12px #00000008;
-}
-
-.delivery-card h3 {
-  margin: 0 0 14px;
-}
-
-.delivery-card p {
-  margin: 10px 0;
-  color: #555555;
-  line-height: 1.5;
+.dash {
   overflow-wrap: anywhere;
 }
-
-.card-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
+.job .field,
+.line,
+.job .btn.full {
+  margin-top: 12px;
 }
-
-.status-badge {
-  padding: 6px 10px;
-  border-radius: 20px;
-  background: #fff0f0;
-  color: #e31e24;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.delivery-info {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 18px 0;
-  font-weight: 600;
-}
-
-/* Buttons */
-.action-btn {
+.avatar img {
   width: 100%;
-  padding: 12px 20px;
-  border: none;
-  border-radius: 8px;
-  background: #e31e24;
-  color: #ffffff;
-  font-weight: 700;
-  cursor: pointer;
+  height: 100%;
+  border-radius: 50%;
 }
-
-.action-btn:hover {
-  background: #bd171c;
+.dash {
+  background: #141416;
 }
-
-.action-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.wrap {
+  width: min(1170px, 92%);
+  margin: auto;
+  position: relative;
 }
-
-/* Empty State */
-.empty {
-  padding: 22px;
+.top {
+  border-bottom: 1px solid var(--line);
+  background: #19191b;
+}
+.top > .wrap {
+  height: 82px;
+}
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 43px;
+  height: 43px;
+  font-size: 15px;
+  color: #ffabb2;
+  background: #4f262e;
+  font-weight: 750;
+}
+.bell {
+  position: relative;
+}
+.bell i {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  top: 7px;
+  right: 8px;
+  background: var(--red);
+  border-radius: 50%;
+  border: 1px solid #19191b;
+}
+.menu {
+  display: none;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 198px minmax(0, 1fr);
+  gap: 4%;
+  padding: 36px 0;
+}
+.layout nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.layout nav button {
   border-radius: 10px;
-  background: #ffffff;
-  color: #777777;
+  min-height: 47px;
+  padding: 12px 16px;
+  gap: 14px;
+  justify-content: flex-start;
+  color: #c3c3cb;
+  font-weight: 550;
 }
-
-/* Responsive Design */
-@media (max-width: 700px) {
-  .stats,
-  .requests-grid {
-    grid-template-columns: 1fr;
+.layout nav button:hover {
+  background: #262629;
+  color: #fff;
+}
+.layout nav button[aria-current] {
+  color: #fff;
+  background: var(--red);
+  font-weight: 700;
+}
+.layout nav .logout {
+  margin-top: 22px;
+  color: #acacb4;
+}
+.dash .payout-shortcut {
+  display: flex;
+  width: 100%;
+  margin-top: 14px;
+  padding: 15px 19px;
+  gap: 10px;
+  justify-content: flex-start;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #1c1c1e;
+  font-weight: 650;
+  text-align: left;
+}
+.dash .payout-shortcut:hover {
+  background: #242428;
+  border-color: #56565b;
+}
+.payout-shortcut > svg {
+  color: var(--green);
+}
+.payout-shortcut strong {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 5px;
+  color: #ff7480;
+  font-size: 14px;
+  white-space: nowrap;
+}
+@media (max-width: 500px) {
+  .dash .payout-shortcut {
+    font-size: 14px;
+    padding: 14px 12px;
   }
-
-  .navbar {
-    padding: 15px 20px;
-    flex-wrap: wrap;
-  }
-
-  .container {
-    padding: 22px 15px;
-  }
-
-  .welcome h1 {
-    font-size: 23px;
-  }
-
-  .profile {
-    gap: 8px;
+  .payout-shortcut > svg {
+    display: none;
   }
 }
-
-@media (max-width: 420px) {
-  .brand {
-    font-size: 23px;
+.greeting {
+  margin-bottom: 25px;
+}
+.greeting h1 {
+  overflow-wrap: anywhere;
+  font-size: 32px;
+  font-weight: 760;
+  line-height: 1.2;
+  letter-spacing: -1.2px;
+}
+.greeting p {
+  margin-top: 6px;
+}
+.card {
+  padding: 22px;
+  background: #1c1c1e;
+  border-radius: 16px;
+  border: 1px solid #343437;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+.metric {
+  padding: 19px;
+}
+.metric p {
+  font-size: 14px;
+  color: #c3c2ca;
+  margin: 12px 0 4px;
+}
+.metric b {
+  font-size: 27px;
+  letter-spacing: -0.8px;
+}
+.mint b,
+.mint svg {
+  color: var(--green);
+}
+.rose svg {
+  color: var(--hot);
+}
+.amber svg {
+  color: #f6b64f;
+}
+.blue svg {
+  color: #91bbfc;
+}
+.sub {
+  margin: 27px 0 9px;
+}
+.content h2 {
+  font-size: 21px;
+  letter-spacing: -0.5px;
+}
+.location,
+.travel,
+.job .muted,
+.line .muted {
+  font-size: 13px;
+  color: var(--soft);
+}
+.location {
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.location .link {
+  margin-left: 6px;
+  font-size: 13px;
+}
+.job {
+  margin-bottom: 16px;
+}
+.jobhead {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  gap: 13px;
+}
+.job h3 {
+  font-size: 17px;
+  letter-spacing: -0.3px;
+}
+.tile {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #ff6b76;
+  background: #42252a;
+}
+.pay {
+  font-weight: 750;
+  font-size: 21px;
+  text-align: right;
+  color: var(--green);
+}
+.pay small {
+  display: block;
+  color: #edbd75;
+  font-size: 13px;
+}
+.stops {
+  position: relative;
+}
+.stops > div {
+  font-weight: 620;
+  padding-left: 25px;
+  position: relative;
+}
+.stops > div + div {
+  margin-top: 15px;
+}
+.stops small {
+  display: block;
+  font-size: 12px;
+  color: var(--soft);
+  font-weight: 500;
+  margin-bottom: 2px;
+}
+.stops:before {
+  content: '';
+  height: calc(100% - 59px);
+  border-left: 2px dotted #56565b;
+  position: absolute;
+  left: 6px;
+  top: 19px;
+}
+.stops > div:before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--hot);
+  background: #1c1c1e;
+}
+.stops > div + div:before {
+  border-color: var(--green);
+  border-radius: 3px;
+}
+.travel {
+  margin: 19px 0;
+  gap: 10px 22px;
+}
+.jobactions {
+  gap: 12px;
+}
+.empty {
+  text-align: center;
+  padding: 50px 16px;
+}
+.empty svg {
+  color: var(--hot);
+}
+.empty h3 {
+  margin: 13px 0 6px;
+}
+.empty .btn {
+  margin-top: 18px;
+}
+.empty button svg {
+  color: inherit;
+}
+.note {
+  padding: 14px;
+  background: #33282a;
+  border: 1px solid #72414a;
+  border-radius: 9px;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.details {
+  display: grid;
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+.details .tick {
+  font-size: 16px;
+}
+.line {
+  padding: 17px 0;
+  border-bottom: 1px solid var(--line);
+  gap: 15px;
+}
+.line > svg {
+  color: #878994;
+}
+.line p {
+  margin-top: 3px;
+}
+.step {
+  font-size: 14px;
+  color: var(--green);
+}
+progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--green);
+  margin: 9px 0 18px;
+  border: 0;
+  display: block;
+}
+progress::-webkit-progress-bar {
+  background: #37373b;
+  border-radius: 4px;
+}
+progress::-webkit-progress-value {
+  background: var(--green);
+  border-radius: 4px;
+}
+.field {
+  margin-bottom: 15px;
+}
+.notices {
+  position: absolute;
+  top: 72px;
+  right: 0;
+  z-index: 5;
+  width: min(335px, 100%);
+  display: grid;
+  gap: 15px;
+  box-shadow: 0 12px 28px #0005;
+}
+.notices > button {
+  justify-content: space-between;
+}
+footer {
+  color: #90919a;
+  font-size: 12px;
+  margin: 28px 0;
+}
+footer a {
+  margin-left: 10px;
+  text-decoration: underline;
+}
+@media (max-width: 1060px) {
+  .stats {
+    grid-template-columns: 1fr 1fr;
   }
-
-  .profile-name {
+  .layout {
+    grid-template-columns: 165px minmax(0, 1fr);
+  }
+  .metric {
+    padding: 16px;
+  }
+  .metric p {
+    margin-top: 6px;
+  }
+  .metric b {
+    font-size: 24px;
+  }
+}
+@media (max-width: 780px) {
+  .layout {
+    display: block;
+    padding-top: 22px;
+  }
+  .top > .wrap {
+    height: 68px;
+  }
+  .menu {
+    display: flex;
+  }
+  .top .row {
+    gap: 6px;
+  }
+  .home:deep(.r-brand) {
+    font-size: 19px;
+  }
+  .home:deep(.r-brand svg) {
+    width: 31px;
+    margin-right: 4px;
+  }
+  .home:deep(.r-brand b) {
+    font-size: 9px;
+    margin-left: 8px;
+    padding-left: 8px;
+  }
+  .top .icon-btn,
+  .avatar {
+    width: 36px;
+    height: 36px;
     font-size: 13px;
   }
-
-  .delivery-info {
-    flex-direction: column;
+  .layout nav {
+    display: none;
+  }
+  .layout nav.open {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 24px;
+  }
+  .layout nav .logout {
+    margin-top: 0;
+  }
+  .layout nav button {
+    font-size: 14px;
+    padding: 10px;
+    gap: 9px;
+  }
+  .greeting h1 {
+    font-size: 26px;
+  }
+  .greeting p {
+    font-size: 13px;
+  }
+  .greeting {
+    margin-bottom: 19px;
+  }
+  .online {
+    font-size: 13px;
+  }
+  .stats {
+    gap: 10px;
+  }
+  .metric p {
+    font-size: 13px;
+  }
+  .metric {
+    padding: 14px;
+  }
+  .travel {
+    gap: 8px 14px;
+    font-size: 12px;
+  }
+  .job {
+    padding: 17px;
+  }
+  .jobactions .btn {
+    font-size: 14px;
+    padding-inline: 8px;
+  }
+  .location {
+    font-size: 12px;
+  }
+  .job h3 {
+    font-size: 16px;
+  }
+  .wrap {
+    width: 91%;
+  }
+  .content h2 {
+    font-size: 19px;
+  }
+  .notices {
+    top: 62px;
+  }
+}
+@media (max-width: 368px) {
+  .home:deep(.r-brand b) {
+    display: none;
+  }
+  .jobactions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .metric {
+    padding: 11px;
+  }
+  .metric b {
+    font-size: 21px;
   }
 }
 </style>
