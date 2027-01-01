@@ -1,26 +1,26 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { api, message } from './localData'
-const props = defineProps<{ role: 'admin' | 'rider' | 'customer'; fixed?: string }>()
-const emit = defineEmits<{ verified: [email: string] }>()
-const preview = import.meta.env.DEV && import.meta.env.VITE_QB_RIDER_PREVIEW === 'yes'
-const email = ref(props.fixed || (preview ? props.role + '@example.test' : '')),
+import { message, preview, requireRiderClient, sampleCode } from '../../services/riderClient'
+const props = defineProps<{ signup: boolean }>()
+const emit = defineEmits<{ verified: [] }>()
+const email = ref(preview ? (props.signup ? 'applicant@example.test' : 'rider@example.test') : ''),
   sent = ref(false),
   pin = ref(''),
   busy = ref(false),
   error = ref('')
 async function submit(resend = false) {
-  if (busy.value) return
+  if (!preview || busy.value) return
   busy.value = true
   error.value = ''
   try {
+    const client = await requireRiderClient()
     if (!sent.value || resend) {
-      await api(props.role + '/send', { email: email.value })
+      await client.requestCode(email.value)
       sent.value = true
       pin.value = ''
     } else {
-      await api(props.role + '/verify', { email: email.value, code: pin.value })
-      emit('verified', email.value.trim().toLowerCase())
+      await client.verifyEmail(email.value, pin.value)
+      emit('verified')
     }
   } catch (e) {
     error.value = message(e)
@@ -36,16 +36,13 @@ function change() {
 </script>
 <template>
   <div class="verify" @keydown.enter.prevent="submit()">
-    <small v-if="preview"
-      >Local preview · Use an @example.test address. Check PowerShell for your code.</small
-    >
     <label
       >Email address<input
         v-model.trim="email"
         type="email"
         autocomplete="email"
         placeholder="name@example.com"
-        :disabled="sent || busy || !!fixed"
+        :disabled="!preview || sent || busy"
     /></label>
     <template v-if="sent">
       <label
@@ -56,23 +53,30 @@ function change() {
           maxlength="6"
           placeholder="6 digits"
       /></label>
-      <small role="status"
-        >{{ preview ? 'Look in PowerShell.' : 'Check your inbox.' }} The code expires in five
-        minutes.</small
+      <small v-if="preview" role="status"
+        >Preview code · {{ sampleCode }}. No email was sent.</small
       >
       <div class="helpers">
         <button type="button" :disabled="busy" @click="submit(true)">Resend code</button
-        ><button v-if="!fixed" type="button" :disabled="busy" @click="change">Change email</button>
+        ><button type="button" :disabled="busy" @click="change">Change email</button>
       </div>
     </template>
     <p role="alert" v-if="error">{{ error }}</p>
     <button
       type="button"
       class="verify-action"
-      :disabled="busy || (!sent ? !email : pin.length !== 6)"
+      :disabled="!preview || busy || (!sent ? !email : pin.length !== 6)"
       @click="submit()"
     >
-      {{ busy ? 'Please wait…' : sent ? 'Verify email' : 'Send email code' }}
+      {{
+        busy
+          ? 'Please wait…'
+          : sent
+            ? 'Verify email'
+            : preview
+              ? 'Show preview code'
+              : 'Send email code'
+      }}
     </button>
   </div>
 </template>

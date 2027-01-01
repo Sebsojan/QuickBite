@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRiderStore } from '../../stores/rider'
-import { api, message } from './localData'
+import { message, requireRiderClient, preview, sampleCode } from '../../services/riderClient'
 import { money, today, sum, stages, display, type Job } from './dispatch'
 import RiderWallet from './RiderWallet.vue'
 import Brand from './RiderBrand.vue'
@@ -44,7 +44,9 @@ const todays = computed(() =>
   orders.value.filter((j) => today(j.finished) === today(store.board?.serverTime)),
 )
 const duration = computed(() => {
-  const minutes = Math.floor(Math.max(0, (store.board?.serverTime || 0) - (r.value?.since || 0)) / 60000)
+  const minutes = Math.floor(
+    Math.max(0, (store.board?.serverTime || 0) - (r.value?.since || 0)) / 60000,
+  )
   return r.value?.since ? Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm' : 'Offline'
 })
 const stats = computed(
@@ -70,35 +72,45 @@ function goto(p: Tab) {
   menuOpen.value = false
   note.value = ''
 }
-function location(): Promise<number[]> {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(Error('GPS requires HTTPS or localhost.'))
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve([p.coords.latitude, p.coords.longitude]),
-      () => reject(Error('Allow location access to receive nearby requests.')),
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 },
-    )
-  })
-}
 async function refresh() {
   await store.restore()
   if (!store.isAuthenticated) await router.replace('/rider/login')
 }
-async function perform(action: string, body: object = {}) {
+async function perform(action: string, id = '') {
   if (posting.value) return
   posting.value = true
   note.value = ''
   try {
-    if (action === 'online')
-      body = store.isOnline ? { online: false } : { online: true, point: await location() }
-    await api('rider/' + action, body)
+    const client = await requireRiderClient()
+    switch (action) {
+      case 'online':
+        await client.setOnline(!store.isOnline)
+        break
+      case 'claim':
+        await client.claim(id)
+        break
+      case 'decline':
+        await client.decline(id)
+        break
+      case 'support':
+        await client.support(issue.value)
+        break
+      case 'advance': {
+        const next = stages[step.value + 1]
+        if (!next) throw Error('No further delivery step.')
+        await client.advance(id, next, pin.value)
+        break
+      }
+      default:
+        throw Error('Payouts require the shared service.')
+    }
     if (action === 'advance') {
       pin.value = ''
       if (step.value === 4) note.value = 'Delivery confirmed. Earnings updated.'
     }
     if (action === 'support') {
       issue.value = ''
-      note.value = 'Message sent to support.'
+      note.value = 'Preview only. This message stays in the current tab.'
     }
     if (action === 'online')
       note.value = store.isOnline ? 'You’re offline.' : 'You’re online. Looking for nearby orders.'
@@ -114,7 +126,7 @@ async function perform(action: string, body: object = {}) {
   }
 }
 function advance(j: Job) {
-  return perform('advance', { next: stages[step.value + 1], id: j.id, code: pin.value })
+  return perform('advance', j.id)
 }
 async function signout() {
   try {
@@ -128,30 +140,11 @@ function updateAlerts() {
   alerts.value = !alerts.value
   localStorage.setItem('qb.rider.alerts', alerts.value ? 'on' : 'off')
 }
-let ticks = 0,
-  timer: number | undefined,
-  loading = false
+let timer: number | undefined
 onMounted(() => {
-  timer = window.setInterval(async () => {
-    if (loading || posting.value || document.hidden) return
-    loading = true
-    try {
-      if (store.isOnline && ++ticks % 8 === 0) {
-        try {
-          const point = await location()
-          if (store.isOnline && !posting.value)
-            await api('rider/online', { online: true, point, heartbeat: true })
-        } catch (e) {
-          note.value = message(e)
-        }
-      }
-      await refresh()
-    } catch (e) {
-      note.value = message(e)
-    } finally {
-      loading = false
-    }
-  }, 5000)
+  timer = window.setInterval(() => {
+    if (store.board && !document.hidden) store.board.serverTime = Date.now()
+  }, 15000)
 })
 onUnmounted(() => window.clearInterval(timer))
 </script>
@@ -159,9 +152,15 @@ onUnmounted(() => window.clearInterval(timer))
   <main v-if="r && store.isAuthenticated" class="qb-rider dash">
     <header class="top">
       <div class="wrap row between">
-        <button class="home" aria-label="Rider overview" @click="goto('Overview')"><Brand /></button>
+        <button class="home" aria-label="Rider overview" @click="goto('Overview')">
+          <Brand />
+        </button>
         <div class="row">
-          <button class="icon-btn bell" aria-label="Notifications" @click="alertsOpen = !alertsOpen">
+          <button
+            class="icon-btn bell"
+            aria-label="Notifications"
+            @click="alertsOpen = !alertsOpen"
+          >
             <Icon name="bell" /><i v-if="alerts && requests.length" />
           </button>
           <button aria-label="Open profile" class="avatar" @click="goto('Profile')">
@@ -201,6 +200,9 @@ onUnmounted(() => window.clearInterval(timer))
         <button class="logout" @click="signout"><Icon name="log-out" />Log out</button>
       </nav>
       <section class="content">
+        <p v-if="preview" class="muted">
+          Local preview · Sample orders only. GPS, payments and support are offline.
+        </p>
         <div class="row between greeting">
           <div>
             <h1>{{ page === 'Overview' ? 'Hello, ' + r.name.split(' ')[0] + '.' : page }}</h1>
@@ -270,7 +272,7 @@ onUnmounted(() => window.clearInterval(timer))
               activeJob
                 ? 'Assigned to you'
                 : store.isOnline
-                  ? 'Using GPS · Up to 8 km from pickup'
+                  ? 'Sample pickup location'
                   : 'Location sharing off'
             }}
           </div>
@@ -280,7 +282,7 @@ onUnmounted(() => window.clearInterval(timer))
             <p class="muted">
               {{
                 store.isOnline
-                  ? 'Keep this screen open. New requests appear here automatically.'
+                  ? 'No more sample requests. Reload to reset the preview.'
                   : 'Tap Go online to start receiving orders.'
               }}
             </p>
@@ -303,7 +305,9 @@ onUnmounted(() => window.clearInterval(timer))
                 <small>Drop-off</small
                 ><template v-if="j.address"
                   >{{ j.address.fullName }} ·
-                  <a class="link" :href="'tel:+91' + j.address.phone">{{ j.address.phone }}</a><br />{{
+                  <a class="link" :href="'tel:+91' + j.address.phone">{{
+                    j.address.phone
+                  }}</a><br />{{
                     [
                       j.address.house,
                       j.address.street,
@@ -323,12 +327,15 @@ onUnmounted(() => window.clearInterval(timer))
             </div>
             <template v-if="activeJob">
               <div class="row between step">
-                <b>{{ j.stage }}</b
-                ><span>Step {{ step + 1 }} of 6</span>
+                <b>{{ j.stage }}</b><span>Step {{ step + 1 }} of 6</span>
               </div>
               <progress :value="step + 1" max="6" />
               <label v-if="j.stage === 'At customer'" class="field"
-                >Ask the customer for their delivery code after handover and payment.
+                >{{
+                  preview
+                    ? 'Use the sample delivery code ' + sampleCode + '.'
+                    : 'Enter the customer’s delivery code.'
+                }}
                 <div class="ctrl">
                   <input
                     inputmode="numeric"
@@ -347,14 +354,10 @@ onUnmounted(() => window.clearInterval(timer))
               </button>
             </template>
             <div v-else class="row jobactions">
-              <button
-                class="btn secondary"
-                :disabled="posting"
-                @click="perform('decline', { id: j.id })"
-              >
+              <button class="btn secondary" :disabled="posting" @click="perform('decline', j.id)">
                 Decline
               </button>
-              <button class="btn grow" :disabled="posting" @click="perform('claim', { id: j.id })">
+              <button class="btn grow" :disabled="posting" @click="perform('claim', j.id)">
                 Accept order
               </button>
             </div>
@@ -364,7 +367,7 @@ onUnmounted(() => window.clearInterval(timer))
           v-else-if="page === 'Earnings' || page === 'Payouts'"
           :payouts-only="page === 'Payouts'"
           :busy="posting"
-          @perform="perform"
+          @perform="(action) => perform(action)"
         />
         <template v-else-if="page === 'History'"
           ><label class="ctrl"
@@ -394,8 +397,7 @@ onUnmounted(() => window.clearInterval(timer))
         <div v-else-if="page === 'Settings'" class="card details">
           <h2>Location &amp; alerts</h2>
           <p class="muted">
-            Go online to share your location for dispatch. Your availability expires after 90 seconds
-            without an update. An accepted order remains yours.
+            The local preview uses a sample location. Your device location stays private.
           </p>
           <label class="tick"
             ><input type="checkbox" :checked="alerts" @change="updateAlerts" />Show new order
@@ -404,7 +406,7 @@ onUnmounted(() => window.clearInterval(timer))
         </div>
         <div v-else class="card details">
           <h2>Report an issue</h2>
-          <form @submit.prevent="perform('support', { text: issue })">
+          <form @submit.prevent="perform('support')">
             <label class="ctrl">
               <textarea
                 v-model.trim="issue"

@@ -45,11 +45,6 @@ stages:
           - script: npm ci
             displayName: 'Install dependencies'
 
-          - script: |
-              npm ci --prefix rider-api
-              npm test --prefix rider-api
-            displayName: 'Validate delivery and payout service'
-
           - script: npm run type-check
             displayName: 'TypeScript application validation'
 

@@ -44,11 +44,11 @@ watch(() => route.fullPath, closeAccountMenu)
 onMounted(() => {
   document.addEventListener('pointerdown', handleOutsideClick)
 
-  void orders.syncOrders().catch(()=>{})
+  orders.tickDemoOrders()
 
   orderTimer = window.setInterval(() => {
-    void orders.syncOrders().catch(()=>{})
-  }, 10000)
+    orders.tickDemoOrders()
+  }, 1000)
 })
 
 onUnmounted(() => {

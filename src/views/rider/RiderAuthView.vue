@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useRiderStore } from '../../stores/rider'
 import { blank, docs, today } from './dispatch'
-import { api, message } from './localData'
+import { message, preview, requireRiderClient, unavailable } from '../../services/riderClient'
 import AadhaarField from './AadhaarField.vue'
 import EmailCheck from './EmailCheck.vue'
 import Brand from './RiderBrand.vue'
@@ -28,15 +28,15 @@ watch(aadhaarLast4, (value, previous) => {
     consent.value = false
   }
 })
-const preview = import.meta.env.DEV && import.meta.env.VITE_QB_RIDER_PREVIEW === 'yes'
+
 async function loadExamples() {
-  if (!preview) return
+  if (!import.meta.env.DEV || !preview) return
   const { examples } = await import('./previewDocuments')
   const documents = await examples(aadhaarLast4.value, form.name)
   files.value = [...documents, null]
   photo.value = await read(documents[0]!)
 }
-if (preview)
+if (import.meta.env.DEV && preview)
   Object.assign(form, {
     name: 'Alex Thomas',
     phone: '9000000000',
@@ -51,7 +51,13 @@ if (preview)
     expiry: '2035-01-30',
   })
 const sections = ['Account', 'Personal', 'Vehicle', 'Documents', 'Review']
-const titles = ['Your details', 'Where you live', 'Your vehicle', 'Upload documents', 'Final review']
+const titles = [
+  'Your details',
+  'Where you live',
+  'Your vehicle',
+  'Upload documents',
+  'Final review',
+]
 const cityFields = ['state', 'district', 'city', 'pin'] as const
 const cutoffDate = new Date(today())
 cutoffDate.setUTCFullYear(cutoffDate.getUTCFullYear() - 18)
@@ -141,6 +147,10 @@ function submit() {
       stepTo(0)
       throw Error('Enter your Aadhaar number to continue.')
     }
+    if (preview && aadhaarLast4.value !== '1234') {
+      stepTo(0)
+      throw Error('Use the fictional number 0000 0000 1234.')
+    }
     if (step.value >= 3 && files.value.slice(0, 4).some((f) => !f))
       throw Error('Add your profile photo, identity proof, licence and vehicle RC.')
     if (step.value < 4) {
@@ -148,7 +158,9 @@ function submit() {
       return
     }
     const uploads = await Promise.all(files.value.map((f) => (f ? read(f) : null)))
-    await api('rider/register', {
+    await (
+      await requireRiderClient()
+    ).register({
       form,
       aadhaarLast4: aadhaarLast4.value,
       docs: uploads,
@@ -180,8 +192,7 @@ function submit() {
     <section class="auth-body">
       <div class="sheet" :class="{ wide: !!store.board }">
         <p v-if="preview" class="local-note">
-          <b>Local preview</b> · Use fictional details only. Test accounts and approvals are saved on
-          this computer.
+          <b>Local preview</b> · Fictional data only. Refreshing clears this tab’s test session.
         </p>
         <p v-if="checking" class="muted" role="status">Checking your rider account…</p>
         <template v-else-if="!store.board">
@@ -194,21 +205,24 @@ function submit() {
               <h1>{{ signup ? 'Ride with us' : 'Welcome back' }}<span>.</span></h1>
               <p class="muted">
                 {{
-                  signup
-                    ? 'Verify your email, enter your Aadhaar number and upload your documents for admin review.'
-                    : 'Enter the email you used to register as a rider. We’ll send you a one-time code.'
+                  !preview
+                    ? unavailable
+                    : signup
+                      ? 'Try the application form with the sample applicant and fictional documents.'
+                      : 'Use the approved sample rider below. No email will be sent.'
                 }}
               </p>
             </header>
-            <EmailCheck role="rider" @verified="run(enter)" />
+            <EmailCheck :key="String(signup)" :signup="signup" @verified="run(enter)" />
           </div>
         </template>
         <div v-else-if="!store.rider && !signup" class="flow status-card">
           <header>
             <h1>No rider account found<span>.</span></h1>
             <p class="muted" role="status">
-              We verified <strong>{{ store.board.email }}</strong>, but there’s no rider account for this
-              email. Try the address you registered with or choose Register to create an account.
+              We verified <strong>{{ store.board.email }}</strong>, but there’s no rider account for
+              this email. Try the address you registered with or choose Register to create an
+              account.
             </p>
           </header>
           <button class="btn" :disabled="busy" @click="run(leave)">Use another email</button>
@@ -227,13 +241,11 @@ function submit() {
           <button v-if="store.rider.status === 'Rejected'" class="btn" @click="revise">
             Edit and resubmit
           </button>
-          <a
+          <RouterLink
             v-if="preview && store.rider.status === 'Pending'"
             class="link"
-            target="_blank"
-            rel="noopener"
-            href="/admin/login"
-            >Open admin review in a new tab →</a
+            to="/admin/login"
+            >Open admin review in this tab →</RouterLink
           >
           <button class="btn secondary" @click="run(enter)">Check status</button>
           <button class="link" @click="run(leave)">Log out</button>
@@ -352,9 +364,9 @@ function submit() {
               Use fictional test images
             </button>
             <p class="notice" v-else>
-              Use clear JPG, PNG or WebP images, at least 128 × 128 and up to 2 MB each. All items marked
-              * are required. For identity proof, use a masked Aadhaar image. Never upload an unmasked
-              copy.
+              Use clear JPG, PNG or WebP images, at least 128 × 128 and up to 2 MB each. All items
+              marked * are required. For identity proof, use a masked Aadhaar image. Never upload an
+              unmasked copy.
             </p>
             <img v-if="photo" class="portrait" :src="photo" alt="Your photo preview" />
             <label v-for="(doc, i) in docs" :key="doc" class="filebox">
@@ -386,7 +398,8 @@ function submit() {
                 {{ form.state }} {{ form.pin }}
               </p>
               <p v-if="i === 2">
-                {{ form.vehicle }} · {{ form.plate }} · {{ form.licence }} · Expires {{ form.expiry }}
+                {{ form.vehicle }} · {{ form.plate }} · {{ form.licence }} · Expires
+                {{ form.expiry }}
               </p>
               <p v-if="i === 3">
                 {{
@@ -399,9 +412,8 @@ function submit() {
             </div>
 
             <label class="tick"
-              ><input required type="checkbox" v-model="consent" />I confirm these details are accurate
-              and consent to storing the last four Aadhaar digits, my photo and masked documents for
-              manual admin review.</label
+              ><input required type="checkbox" v-model="consent" />I confirm these are fictional
+              details and test images for this local review.</label
             >
           </template>
           <div class="row actions">

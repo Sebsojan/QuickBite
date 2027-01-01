@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { preview } from '../../services/riderClient'
 import { computed, nextTick, ref } from 'vue'
 import Icon from './RiderIcon.vue'
 
@@ -8,8 +9,11 @@ const suffix = defineModel<string>({ required: true })
 const input = ref<HTMLInputElement>()
 const digits = ref('')
 const touched = ref(false)
-const valid = computed(() => /^[0-9]{12}$/.test(digits.value))
-const preview = import.meta.env.DEV && import.meta.env.VITE_QB_RIDER_PREVIEW === 'yes'
+const valid = computed(() =>
+  preview ? digits.value === '000000001234' : /^[0-9]{12}$/.test(digits.value),
+)
+const invalidMessage = preview ? 'Use only the fictional test number.' : 'Enter exactly 12 digits.'
+
 function update(event: Event) {
   const el = event.target as HTMLInputElement
   const previous = el.value
@@ -19,7 +23,7 @@ function update(event: Event) {
   el.value = cleaned
   if (previous !== cleaned) el.setSelectionRange(index, index)
   digits.value = cleaned
-  el.setCustomValidity(valid.value ? '' : 'Enter exactly 12 digits.')
+  el.setCustomValidity(valid.value ? '' : invalidMessage)
 }
 function finish() {
   touched.value = true
@@ -71,10 +75,10 @@ async function change() {
     </div>
     <div id="aadhaar-help" class="help">
       <div v-if="!suffix && touched && !valid" class="warning" role="alert">
-        Enter exactly 12 digits.
+        {{ invalidMessage }}
       </div>
       <div v-if="preview && !suffix" class="test-hint">Use 0000 0000 1234 for this local test.</div>
-      Only the last four digits go to QuickBite. An admin will compare them with your masked ID.
+      Only the last four digits appear in the review. Use fictional details.
     </div>
   </div>
 </template>

@@ -1,25 +1,37 @@
 <script setup lang="ts">
-import { computed, ref, onUnmounted, watch } from 'vue'
-import { api, message, ApiError } from '../rider/localData'
-import { useAuthStore } from '../../stores/auth'
-import CustomerVerify from './CustomerVerify.vue'
+import { computed } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { useOrdersStore, trackingSteps, isActiveOrder } from '../../stores/orders'
+import {
+  useOrdersStore,
+  trackingSteps,
+  isActiveOrder,
+} from '../../stores/orders'
 import { mockRestaurants } from '../../data/mockData'
 import type { OrderStatus } from '../../types'
 
 const route = useRoute()
 const orders = useOrdersStore()
 
-const order = computed(() => orders.getOrderById(String(route.params.id)))
-
-const restaurant = computed(() =>
-  mockRestaurants.find((item) => item.id === order.value?.items[0]?.menuItem.restaurantId),
+const order = computed(() =>
+  orders.getOrderById(String(route.params.id)),
 )
 
-const currentStep = computed(() => (order.value ? trackingSteps.indexOf(order.value.status) : -1))
+const restaurant = computed(() =>
+  mockRestaurants.find(
+    (item) =>
+      item.id === order.value?.items[0]?.menuItem.restaurantId,
+  ),
+)
 
-const active = computed(() => (order.value ? isActiveOrder(order.value.status) : false))
+const currentStep = computed(() =>
+  order.value
+    ? trackingSteps.indexOf(order.value.status)
+    : -1,
+)
+
+const active = computed(() =>
+  order.value ? isActiveOrder(order.value.status) : false,
+)
 
 const descriptions: Record<OrderStatus, string> = {
   Placed: 'Waiting for the restaurant to accept your order.',
@@ -43,81 +55,30 @@ const statusSymbols: Record<OrderStatus, string> = {
   Rejected: '×',
 }
 
-const auth = useAuthStore()
-const verified = ref(false),
-  arrived = ref(false),
-  pin = ref(''),
-  error = ref(''),
-  busy = ref(false),
-  remaining = ref(0)
-let expires = 0
-async function update(action = 'track') {
-  const o = order.value
-  if (!o?.live || !verified.value || busy.value || !active.value) return
-  busy.value = true
-  try {
-    const job = await api<{ status?: OrderStatus; stage?: string; code?: string; expires?: number }>(
-      'customer/' + action,
-      { id: o.id, email: auth.currentUser?.email },
-    )
-    if (order.value?.id !== o.id) return
-    if (job.status && isActiveOrder(o.status)) {
-      if (o.status !== job.status) o.statusUpdatedAt = new Date().toISOString()
-      o.status = job.status
-    }
-    if (job.code) {
-      pin.value = job.code
-      expires = Date.now() + 300000
-      remaining.value = 300
-    } else arrived.value = job.stage === 'At customer'
-    if (!arrived.value || !active.value) pin.value = ''
-    if (action !== 'track') error.value = ''
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
-      verified.value = false
-      pin.value = ''
-      arrived.value = false
-    }
-    error.value = message(e)
-  } finally {
-    busy.value = false
+function cancelOrder() {
+  if (
+    order.value &&
+    window.confirm('Are you sure you want to cancel this order?')
+  ) {
+    orders.cancelOrder(order.value.id)
   }
 }
-function verify() {
-  verified.value = true
-  error.value = ''
-  void update()
-}
-watch(
-  () => order.value?.id,
-  () => {
-    pin.value = ''
-    arrived.value = false
-    void update()
-  },
-)
-const poll = window.setInterval(() => {
-  if (!document.hidden) void update()
-}, 4000)
-const tick = window.setInterval(() => {
-  remaining.value = Math.max(0, Math.ceil((expires - Date.now()) / 1000))
-  if (!remaining.value) pin.value = ''
-}, 1000)
-onUnmounted(() => {
-  clearInterval(poll)
-  clearInterval(tick)
-})
-function cancelOrder() {
-  if (order.value && confirm('Cancel this order?')) {
-    if (order.value.live) void update('cancel')
-    else orders.cancelOrder(order.value.id)
+
+function rejectOrder() {
+  if (
+    order.value &&
+    window.confirm('Simulate restaurant rejection?')
+  ) {
+    orders.rejectDemoOrder(order.value.id)
   }
 }
 </script>
 
 <template>
   <main class="tracking-page">
-    <RouterLink to="/orders" class="back-link"> ← My orders </RouterLink>
+    <RouterLink to="/orders" class="back-link">
+      ← My orders
+    </RouterLink>
 
     <h1>Order tracking</h1>
 
@@ -135,34 +96,14 @@ function cancelOrder() {
             {{ descriptions[order.status] }}
           </p>
 
-          <template v-if="order.live && active">
-            <CustomerVerify v-if="!verified" @verified="verify" />
-            <template v-else-if="arrived">
-              <h3>Your rider has arrived</h3>
-              <p>
-                Only share this delivery code when you receive the order and pay. Never share an email
-                sign-in code.
-              </p>
-              <p aria-live="polite" v-if="pin">
-                <strong class="handover">{{ pin }}</strong
-                ><br />Expires in {{ remaining }} seconds
-              </p>
-              <button
-                type="button"
-                class="primary-button"
-                :disabled="busy || remaining > 240"
-                @click="update('code')"
-              >
-                {{ pin ? 'New delivery code' : 'Get delivery code' }}
-              </button>
-            </template>
-            <p v-else>Your delivery code will be available here when the rider arrives.</p>
-          </template>
-          <p role="alert" v-if="error">{{ error }}</p>
+          <span class="demo-badge">
+            Simulated delivery
+          </span>
         </section>
 
         <section
-          v-if="order.status !== 'Cancelled' && order.status !== 'Rejected'"
+          v-if="order.status !== 'Cancelled' &&
+            order.status !== 'Rejected'"
           class="tracking-card"
         >
           <h2>Order progress</h2>
@@ -175,7 +116,9 @@ function cancelOrder() {
                 completed: index < currentStep,
                 current: index === currentStep,
               }"
-              :aria-current="index === currentStep ? 'step' : undefined"
+              :aria-current="
+                index === currentStep ? 'step' : undefined
+              "
             >
               <div class="timeline-marker">
                 {{ index < currentStep ? '✓' : index + 1 }}
@@ -183,16 +126,61 @@ function cancelOrder() {
 
               <div>
                 <strong>{{ step }}</strong>
-                <p v-if="index <= currentStep">{{ descriptions[step] }}</p>
+                <p>{{ descriptions[step] }}</p>
               </div>
             </li>
           </ol>
         </section>
 
+        <section v-if="active" class="tracking-card demo-controls">
+          <h2>Delivery simulation</h2>
+
+          <p>
+            Demo controls only. Real restaurant and rider
+            updates will be connected later.
+          </p>
+
+          <div class="button-group">
+            <button
+              v-if="!order.demoNextUpdateAt"
+              class="primary-button"
+              @click="orders.startSimulation(order.id)"
+            >
+              Start delivery demo
+            </button>
+
+            <button
+              v-else
+              class="secondary-button"
+              @click="orders.pauseSimulation(order.id)"
+            >
+              Pause demo
+            </button>
+
+            <button
+              class="secondary-button"
+              @click="orders.advanceOrder(order.id)"
+            >
+              Next status
+            </button>
+
+            <button
+              v-if="order.status === 'Placed'"
+              class="secondary-button"
+              @click="rejectOrder"
+            >
+              Simulate rejection
+            </button>
+          </div>
+
+          <p v-if="order.demoNextUpdateAt" class="running">
+            Simulation running · Updates every 5 seconds
+          </p>
+        </section>
+
         <button
           v-if="['Placed', 'Confirmed'].includes(order.status)"
           class="cancel-button"
-          :disabled="busy || (!!order.live && !verified)"
           @click="cancelOrder"
         >
           Cancel order
@@ -204,7 +192,10 @@ function cancelOrder() {
           <h2>Restaurant</h2>
 
           <div v-if="restaurant" class="restaurant-info">
-            <img :src="restaurant.image" :alt="restaurant.name" />
+            <img
+              :src="restaurant.image"
+              :alt="restaurant.name"
+            />
 
             <div>
               <strong>{{ restaurant.name }}</strong>
@@ -233,10 +224,18 @@ function cancelOrder() {
         <section class="tracking-card">
           <h2>Order summary</h2>
 
-          <div v-for="item in order.items" :key="item.menuItem.id" class="summary-row">
-            <span> {{ item.menuItem.name }} × {{ item.quantity }} </span>
+          <div
+            v-for="item in order.items"
+            :key="item.menuItem.id"
+            class="summary-row"
+          >
+            <span>
+              {{ item.menuItem.name }} × {{ item.quantity }}
+            </span>
 
-            <strong> ₹{{ item.menuItem.price * item.quantity }} </strong>
+            <strong>
+              ₹{{ item.menuItem.price * item.quantity }}
+            </strong>
           </div>
 
           <div class="summary-row">
@@ -256,7 +255,16 @@ function cancelOrder() {
             {{ order.paymentMethod ?? 'Not recorded' }}
           </p>
 
-          <p v-if="['Cancelled', 'Rejected'].includes(order.status)">No cash payment due.</p>
+          <p
+            v-if="['Cancelled', 'Rejected'].includes(order.status)"
+          >
+            {{
+              order.paymentMethod === 'UPI (Demo)' ||
+              order.paymentMethod === 'Card (Demo)'
+                ? 'Demo payment authorization released.'
+                : 'No payment collected in this demo.'
+            }}
+          </p>
         </section>
       </aside>
     </div>
@@ -264,17 +272,14 @@ function cancelOrder() {
     <section v-else class="tracking-card">
       <h2>Order not found</h2>
 
-      <RouterLink to="/orders" class="back-link"> Return to My Orders </RouterLink>
+      <RouterLink to="/orders" class="back-link">
+        Return to My Orders
+      </RouterLink>
     </section>
   </main>
 </template>
 
 <style scoped>
-.handover {
-  font-size: 32px;
-  letter-spacing: 6px;
-  color: #c70032;
-}
 .tracking-page {
   max-width: 1280px;
   margin: auto;

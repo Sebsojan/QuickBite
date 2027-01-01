@@ -1,6 +1,16 @@
 <script setup lang="ts">
+import { preview } from '../../services/riderClient'
 import { computed, ref } from 'vue'
-import { today, money, display, interval, sum, type Period, type Job, type Payout } from './dispatch'
+import {
+  today,
+  money,
+  display,
+  interval,
+  sum,
+  type Period,
+  type Job,
+  type Payout,
+} from './dispatch'
 import Icon from './RiderIcon.vue'
 import { useRiderStore } from '../../stores/rider'
 const props = defineProps<{ busy: boolean; payoutsOnly?: boolean }>()
@@ -28,7 +38,7 @@ const daily = computed(() => {
 })
 const current = computed(() => interval('Weekly', now.value))
 const thisWeek = computed(() => sum(jobs.value.filter((j) => j.week === current.value.start)))
-const preview = import.meta.env.DEV && import.meta.env.VITE_QB_RIDER_PREVIEW === 'yes'
+
 const previous = computed(() => interval('Weekly', now.value, -1))
 const weeks = computed(() =>
   [...new Set(jobs.value.map((j) => j.week))]
@@ -172,8 +182,8 @@ function status(p: Payout) {
       </div>
     </div>
     <p class="timing">
-      Each week closes on Sunday night. You can withdraw from Monday after the admin confirms the cash
-      receipts.
+      Each week closes on Sunday night. You can withdraw from Monday after the admin confirms the
+      cash receipts.
     </p>
     <p class="bank-note"><Icon name="wallet" :size="17" /> {{ setup }}</p>
     <p v-if="test" class="notice">Test mode · No money will be transferred.</p>
@@ -227,14 +237,20 @@ function status(p: Payout) {
         </button>
       </template>
     </div>
-    <dialog ref="modal" class="withdrawal" aria-labelledby="review-title" @close="selection = undefined">
+    <dialog
+      ref="modal"
+      class="withdrawal"
+      aria-labelledby="review-title"
+      @close="selection = undefined"
+    >
       <template v-if="selection">
         <span class="schedule" v-if="selection.sample || test">Test only · No money will move</span>
         <h2 id="review-title">{{ finished ? 'Preview complete' : 'Review withdrawal' }}</h2>
         <strong class="amount">{{ money(selection.amount) }}</strong>
         <p>{{ display(selection.week) }} – {{ display(interval('Weekly', selection.week).end) }}</p>
         <p>
-          {{ selection.sample ? 'Fictional account' : 'Linked account' }} · •••• {{ selection.account }}
+          {{ selection.sample ? 'Fictional account' : 'Linked account' }} · ••••
+          {{ selection.account }}
         </p>
         <p v-if="finished" role="status">No payout was sent. Your balance is unchanged.</p>
         <p v-else-if="!stillEligible" role="alert">
@@ -243,7 +259,9 @@ function status(p: Payout) {
         <p v-else-if="selection.sample || test" class="muted">
           This shows the full amount for one completed week. No bank account will be credited.
         </p>
-        <p v-else>{{ money(selection.amount) }} will be credited after the transfer is confirmed.</p>
+        <p v-else>
+          {{ money(selection.amount) }} will be credited after the transfer is confirmed.
+        </p>
         <div class="actions">
           <button class="btn secondary" type="button" @click="modal?.close()">
             {{ finished ? 'Done' : 'Cancel' }}
@@ -254,7 +272,9 @@ function status(p: Payout) {
             :disabled="busy || !stillEligible"
             @click="confirmWithdrawal"
           >
-            {{ selection.sample ? 'Confirm preview' : test ? 'Confirm test' : 'Confirm withdrawal' }}
+            {{
+              selection.sample ? 'Confirm preview' : test ? 'Confirm test' : 'Confirm withdrawal'
+            }}
           </button>
         </div>
       </template>

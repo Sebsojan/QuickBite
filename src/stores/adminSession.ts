@@ -1,32 +1,22 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { api, data } from '../views/rider/localData'
-import type { Office } from '../views/rider/dispatch'
+
+// Sprint 1 simulation only. Replace with server-side authentication and authorization.
+const key = 'quickbite.demo.admin'
 export const useAdminSession = defineStore('adminSession', () => {
-  const active = ref(false)
-  let serial = 0
-  async function restore() {
-    try {
-      await api('admin/session')
-      active.value = true
-    } catch {
-      clear()
-    }
-    return active.value
-  }
-  async function refresh() {
-    const stamp = ++serial
-    const result = await api<Office>('admin/list')
-    if (active.value && stamp === serial) data.value = result
-  }
-  function clear() {
-    serial++
+  const active = ref(sessionStorage.getItem(key) === 'yes' || localStorage.getItem(key) === 'yes')
+  function logout() {
+    localStorage.removeItem(key)
+    sessionStorage.removeItem(key)
     active.value = false
-    data.value = { users: [], orders: [], payouts: [], issues: [], provider: '' }
   }
-  async function logout() {
-    await api('admin/logout')
-    clear()
+  function login(email: string, password: string, remember: boolean) {
+    if (email.trim().toLowerCase() !== 'admin@quickbite.test' || password !== 'Demo@105') return false
+    logout()
+    const storage = remember ? localStorage : sessionStorage
+    storage.setItem(key, 'yes')
+    active.value = true
+    return true
   }
-  return { active, restore, refresh, logout, clear }
+  return { active, login, logout }
 })
